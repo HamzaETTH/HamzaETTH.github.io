@@ -38,7 +38,7 @@ function applyScalarParams(o, p) {
     'curvedDrift','curvedDriftNoiseSpeed',
     'gatherRadius'
   ];
-  keys.forEach(k => { o[k] = p[k]; });
+  keys.forEach(k => { if (p[k] !== undefined) o[k] = p[k]; });
   if (typeof p.adaptiveLineDetail === 'boolean') {
     o.adaptiveLineDetail = p.adaptiveLineDetail;
   }
@@ -212,18 +212,6 @@ function applyParticleAppearance(pn, o, p) {
   }
 }
 
-function applyColorMethod(pn, o, p) {
-  if (!pn || !p) return;
-  
-  // Update lineHue2 if method changed
-  if (window.ColorUtils && window.ColorDiffMethod && typeof window.ColorUtils.generateDistinctColor === 'function') {
-    const method = window.ColorDiffMethod[(p.colorDifferentiationMethod || 'hueDistance').toUpperCase()] || window.ColorDiffMethod.HUE_DISTANCE;
-    if (typeof pn.lineHue1 === 'number') {
-      pn.lineHue2 = window.ColorUtils.generateDistinctColor(pn.lineHue1 || 0, method, o.colorDifferentiationOptions || {});
-    }
-  }
-}
-
 function applyPerformanceOverlay(pn, p) {
   if (!pn || !p) return;
   
@@ -252,13 +240,17 @@ export function applyParamsToNetwork(pn, p) {
   const o = pn.options;
 
   try {
+    const previousMethod = o.colorDifferentiationMethod;
+    const wasCycling = o.lineColorCycling;
     applyScalarParams(o, p);
+    if (o.lineColorCycling && (!wasCycling || previousMethod !== o.colorDifferentiationMethod)) {
+      pn.regenerateLineColors();
+    }
     applyGravityWells(pn, o, p);
     applyColorParams(o, p);
     applyBackground(pn, o, p);
-    applyVelocityAndDensity(pn, o, p);
     applyParticleAppearance(pn, o, p);
-    applyColorMethod(pn, o, p);
+    applyVelocityAndDensity(pn, o, p);
     applyPerformanceOverlay(pn, p);
     if (pn._adaptiveLineDetailController && typeof pn._adaptiveLineDetailController.syncConfig === 'function') {
       pn._adaptiveLineDetailController.syncConfig();

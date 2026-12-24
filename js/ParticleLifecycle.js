@@ -133,6 +133,8 @@
 
       if (this.performanceMonitor && this.performanceMonitor.destroy) this.performanceMonitor.destroy();
       if (this.glRenderer && this.glRenderer.destroy) this.glRenderer.destroy();
+      if (this._lostGlRenderer) this._lostGlRenderer.destroy();
+      this._lostGlRenderer = null;
       if (this._gravityWellOverlay && this._gravityWellOverlay.parentNode) this._gravityWellOverlay.parentNode.removeChild(this._gravityWellOverlay);
       if (this._gravityWellRadiusLabel && this._gravityWellRadiusLabel.parentNode) this._gravityWellRadiusLabel.parentNode.removeChild(this._gravityWellRadiusLabel);
       if (this._gravityWellStrengthLabel && this._gravityWellStrengthLabel.parentNode) this._gravityWellStrengthLabel.parentNode.removeChild(this._gravityWellStrengthLabel);

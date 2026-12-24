@@ -430,7 +430,6 @@ async function buildPane() {
 
   // Color methods array (shared by hotkey handler and randomize function)
   const colorMethods = ['hueDistance','complementary','triadic','analogous','labPerceptual','wcagContrast'];
-  let currentColorMethodIndex = 0;
 
   const container = ensurePaneContainer();
   const paneBody = container.querySelector('.particle-controls-body');
@@ -639,7 +638,7 @@ async function buildPane() {
   const bindLineCyclingSpeed = mainLines.addBinding(PARAMS, 'lineCyclingSpeed', { min: 0, max: 100, step: 1, label: 'Line Color Cycling Speed' }).on('change', () => applyParamsToNetwork(pn, PARAMS));
   
   mainLines.addBinding(PARAMS, 'lineConnectionDistance', { min: 20, max: 300, step: 5, label: 'Line Connection Distance' }).on('change', () => applyParamsToNetwork(pn, PARAMS));
-  mainLines.addBinding(PARAMS, 'colorDifferentiationMethod', { 
+  const bindColorMethod = mainLines.addBinding(PARAMS, 'colorDifferentiationMethod', {
     label: 'Color Differentiation Method',
     options: {
       "Hue Distance": 'hueDistance', 
@@ -650,10 +649,6 @@ async function buildPane() {
       "WCAG Contrast": 'wcagContrast'
     }
   }).on('change', () => {
-    // Regenerate colors when method changes
-    if (pn && pn.regenerateLineColors) {
-      pn.regenerateLineColors();
-    }
     applyParamsToNetwork(pn, PARAMS);
   });
   // Effects (combined)
@@ -1362,27 +1357,12 @@ async function buildPane() {
     },
 
     // M - Cycle Color Method
-    handleColorMethod: function(context) {
-      currentColorMethodIndex = (currentColorMethodIndex + 1) % colorMethods.length;
-      const newMethod = colorMethods[currentColorMethodIndex];
-      
-      console.log('Color method changed to:', newMethod);
-      
-      window.hotkeyManager.showToast(`Color Method: ${newMethod}`, { duration: 2000 });
-      
-      // Update particle instance colors
-      if (window.ColorUtils && window.ColorDiffMethod && window.particleInstance) {
-        const methodName = newMethod.toUpperCase();
-        const method = window.ColorDiffMethod[methodName] || window.ColorDiffMethod.HUE_DISTANCE;
-        
-        if (window.particleInstance.lineHue1) {
-          window.particleInstance.lineHue2 = window.ColorUtils.generateDistinctColor(
-            window.particleInstance.lineHue1, 
-            method,
-            {}
-          );
-        }
-      }
+    handleColorMethod: function() {
+      const next = (colorMethods.indexOf(PARAMS.colorDifferentiationMethod) + 1) % colorMethods.length;
+      PARAMS.colorDifferentiationMethod = colorMethods[next];
+      applyParamsToNetwork(pn, PARAMS);
+      bindColorMethod.refresh();
+      window.hotkeyManager.showToast(`Color Method: ${PARAMS.colorDifferentiationMethod}`, { duration: 2000 });
     },
 
     // B - Benchmark

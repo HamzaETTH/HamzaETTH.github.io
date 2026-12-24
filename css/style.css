@@ -1,3 +1,12 @@
+/* Fira Code Latin 400 from @fontsource/fira-code 5.3.1. See fonts/FiraCode-OFL.txt. */
+@font-face {
+  font-family: "Fira Code";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("../fonts/fira-code-latin-400-normal.woff2") format("woff2");
+}
+
 html, body, main.site-content { 
   height: 100%; 
 }

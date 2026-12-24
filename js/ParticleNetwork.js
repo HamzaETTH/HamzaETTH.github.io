@@ -2574,6 +2574,9 @@
 	      if (this.performanceMonitor && this.performanceMonitor.setParticleCount) {
 	        this.performanceMonitor.setParticleCount(this.numParticles);
 	      }
+	      if (copies.length) {
+	        window.dispatchEvent(new CustomEvent('particle-count-change', { detail: { count: this.numParticles } }));
+	      }
 	      this._emitGravityWellsChange();
 	      this._ensureAnimationLoop();
 	      return { particles: particleCount, wells: pastedWellIds.size };
@@ -4586,64 +4589,19 @@
       // Color setups
       this.startColorRgb = hexToRgb(this.options.startColor);
       this.endColorRgb = hexToRgb(this.options.endColor);
-      if (this.options.lineColorCycling) {
-        this.lineHue1 = generateRandomColor();
-        
-        // Use the selected color differentiation method if ColorUtils is available
-        if (window.ColorUtils && window.ColorDiffMethod) {
-          // Convert string method name to ColorDiffMethod enum value if needed
-          let methodName = this.options.colorDifferentiationMethod;
-          let method = window.ColorDiffMethod[methodName.toUpperCase()] || window.ColorDiffMethod.HUE_DISTANCE;
-          
-          // Generate the second color using the selected method
-          this.lineHue2 = window.ColorUtils.generateDistinctColor(
-            this.lineHue1, 
-            method,
-            this.options.colorDifferentiationOptions
-          );
-        } else {
-          // Fallback to original implementation
-          this.lineHue2 = generateDistinctColor(this.lineHue1, 50);
-        }
-
-        // Guards: ensure valid numeric line hues
-        if (!Number.isFinite(this.lineHue1)) this.lineHue1 = 0;
-        if (!Number.isFinite(this.lineHue2)) this.lineHue2 = (this.lineHue1 + 180) % 360;
-
-        // Store initial offset between hues to keep a consistent separation while cycling
-        this._lineHue2Offset = ((this.lineHue2 - this.lineHue1) + 360) % 360;
-      }
-
-      // Method to regenerate line colors when differentiation method changes
+      // Method names in the settings already match the ColorDiffMethod values.
       this.regenerateLineColors = function() {
-        if (this.options.lineColorCycling) {
-          this.lineHue1 = generateRandomColor();
-          
-          // Use the selected color differentiation method if ColorUtils is available
-          if (window.ColorUtils && window.ColorDiffMethod) {
-            // Convert string method name to ColorDiffMethod enum value if needed
-            let methodName = this.options.colorDifferentiationMethod;
-            let method = window.ColorDiffMethod[methodName.toUpperCase()] || window.ColorDiffMethod.HUE_DISTANCE;
-            
-            // Generate the second color using the selected method
-            this.lineHue2 = window.ColorUtils.generateDistinctColor(
-              this.lineHue1, 
-              method,
-              this.options.colorDifferentiationOptions
-            );
-          } else {
-            // Fallback to original implementation
-            this.lineHue2 = generateDistinctColor(this.lineHue1, 50);
-          }
-
-          // Guards: ensure valid numeric line hues
-          if (!Number.isFinite(this.lineHue1)) this.lineHue1 = 0;
-          if (!Number.isFinite(this.lineHue2)) this.lineHue2 = (this.lineHue1 + 180) % 360;
-
-          // Store initial offset between hues to keep a consistent separation while cycling
-          this._lineHue2Offset = ((this.lineHue2 - this.lineHue1) + 360) % 360;
-        }
+        if (!this.options.lineColorCycling) return;
+        this.lineHue1 = generateRandomColor();
+        this.lineHue2 = window.ColorUtils
+          ? window.ColorUtils.generateDistinctColor(
+              this.lineHue1, this.options.colorDifferentiationMethod, this.options.colorDifferentiationOptions
+            )
+          : generateDistinctColor(this.lineHue1, 50);
+        if (!Number.isFinite(this.lineHue2)) this.lineHue2 = (this.lineHue1 + 180) % 360;
+        this._lineHue2Offset = (this.lineHue2 - this.lineHue1 + 360) % 360;
       };
+      this.regenerateLineColors();
 
       // Initialize grid variables
       this.initGrid();
@@ -4656,9 +4614,25 @@
             this.glRenderer.destroy();
             this.glRenderer = null;
           }
-          // Ensure initial size
-          if (this.glRenderer && this.glRenderer.resize) {
-            this.glRenderer.resize(this.i.size.width, this.i.size.height);
+          if (this.glRenderer) {
+            const renderer = this.glRenderer;
+            renderer.canvas.addEventListener('webglcontextlost', (event) => {
+              event.preventDefault();
+              this._lostGlRenderer = renderer;
+              this.glRenderer = null;
+              this._ensureAnimationLoop();
+            });
+            renderer.canvas.addEventListener('webglcontextrestored', () => {
+              if (this._lostGlRenderer !== renderer) return;
+              try {
+                renderer.initResources(this.i.size.width, this.i.size.height);
+                this.glRenderer = renderer;
+                this._lostGlRenderer = null;
+                this._ensureAnimationLoop();
+              } catch (error) {
+                console.warn('WebGL restore failed, continuing with Canvas 2D', error);
+              }
+            });
           }
         } catch (e) {
           this.glRenderer = null;
@@ -4684,7 +4658,8 @@
           return;
         }
 
-        // Update container size
+        const scaleX = this.i.size.width ? w / this.i.size.width : 1;
+        const scaleY = this.i.size.height ? h / this.i.size.height : 1;
         this.i.size.width = w;
         this.i.size.height = h;
 
@@ -4698,25 +4673,17 @@
         this._refreshGravityWellSnapAfterResize();
         this._gravityWellPresetViewport = null;
 
-        // Rebuild particles (use CSS logical dimensions)
-        if (this.selectedParticleIndices) this.selectedParticleIndices.clear();
-        this._cancelObjectSelection();
+        // Density determines the initial population only. A viewport change must
+        // preserve the user's count, identities, velocities and selection.
+        if (scaleX !== 1 || scaleY !== 1) {
+          this._cancelObjectSelection();
+          for (let index = 0; index < this.numParticles; index++) {
+            this.posX[index] *= scaleX;
+            this.posY[index] *= scaleY;
+          }
+          this._syncObjectsFromSoA();
+        }
         this._clearSelectionOverlay();
-        this.o = [];
-        var logicalArea = w * h;
-        for (var a = 0; a < logicalArea / this.options.density; a++) {
-          var particle = new c(this);
-          particle.index = a;
-          this.o.push(particle);
-        }
-        this._initSoAFromObjects(this.o.length);
-        if (this.performanceMonitor && this.performanceMonitor.setParticleCount) {
-          this.performanceMonitor.setParticleCount(this.numParticles);
-        }
-        if (this.options.interactive && this.p) {
-          this.p.index = this.o.length;
-          this.o.push(this.p);
-        }
 
         // Re-init grid
         this.initGrid();
@@ -4727,10 +4694,7 @@
           this.glRenderer.resize(w, h);
         }
 
-        if (!this._rafActive) {
-          this._rafActive = true;
-          this._rafId = requestAnimationFrame(this.update);
-        }
+        this._ensureAnimationLoop();
       }.bind(this);
 
       if (typeof ResizeObserver !== 'undefined') {
@@ -5155,6 +5119,8 @@
       document.addEventListener(
         "keydown",
         function (event) {
+          if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing ||
+              event.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName)) return;
           if (event.key === "ArrowUp") {
             // Up arrow key - Increase particles by X2
             this.adjustParticleCount(true);
@@ -5224,10 +5190,10 @@
       // Initialize grid dimensions and variables
     (b.prototype.initGrid = function () {
       this.gridCellSize = Math.max(
+        20, // Smallest line slider value. Avoid a cell per pixel when lines are off.
         this.options.particleInteractionDistance,
         this.options.lineConnectionDistance,
-        this.options.maxColorChangeDistance,
-        this.options.proximityEffectDistance
+        this.options.particleCollision ? 2 * (this.options.particleSize || 2) : 0
       );
 
       this.gridWidth = Math.ceil(this.i.size.width / this.gridCellSize);
@@ -5320,12 +5286,12 @@
         if (this._touchedCells) this._touchedCells.length = 0; else this._touchedCells = [];
       }
       var grid = this.grid;
-      var gatherLinesSuppressed = this._gatherActive === true;
-      if (gatherLinesSuppressed) {
+      var skipConnections = this._gatherActive === true || options.trails === true;
+      if (skipConnections) {
         this._lineDetailDenseOverload = false;
         this._lineDetailDenseSafeFrames = 0;
       }
-      var lineDetailEnabled = gatherLinesSuppressed
+      var lineDetailEnabled = skipConnections
         ? (resetLineDetailDiagnostics(this), false)
         : prepareLineDetailFrame(this);
       var lineMaxCellOccupancy = 0;
@@ -5364,25 +5330,18 @@
         }
       }
 
-      var interactionDistanceSq = options.particleInteractionDistance * options.particleInteractionDistance;
-      var lineConnectionDistanceSq = options.lineConnectionDistance * options.lineConnectionDistance;
-      var maxColorChangeDistanceSq = options.maxColorChangeDistance * options.maxColorChangeDistance;
-
-      var maxOffset = Math.ceil(options.lineConnectionDistance / gridCellSize);
-
       // Update line hues if cycling (and precompute RGB once per frame)
       if (options.lineColorCycling) {
-        var minDifference = 50;
         var cyclingSpeed = options.lineCyclingSpeed;
         // Map UI range 0..100 to degrees per 60fps frame using 0.01 factor, then scale by dt
         var hueDelta = (cyclingSpeed * 0.01) * (dt * 60);
-        // Very slow drift of the hue separation between ends (deg/sec)
-        if (!Number.isFinite(this._lineOffsetDriftRateDegPerSec)) this._lineOffsetDriftRateDegPerSec = 0.1; // ~6 deg/min
+        // Fixed methods (including analogous at 30 degrees) keep their chosen spacing.
         if (!Number.isFinite(this._lineHue2Offset)) this._lineHue2Offset = 180;
-        this._lineHue2Offset = (this._lineHue2Offset + this._lineOffsetDriftRateDegPerSec * dt) % 360;
-        // Keep offset within allowed bounds so ends are never too close
-        if (this._lineHue2Offset < minDifference) this._lineHue2Offset = minDifference;
-        if (this._lineHue2Offset > 360 - minDifference) this._lineHue2Offset = 360 - minDifference;
+        if (options.colorDifferentiationMethod === 'hueDistance') {
+          if (!Number.isFinite(this._lineOffsetDriftRateDegPerSec)) this._lineOffsetDriftRateDegPerSec = 0.1;
+          this._lineHue2Offset = Math.max(50, Math.min(310,
+            this._lineHue2Offset + this._lineOffsetDriftRateDegPerSec * dt));
+        }
         if (this.forceHueSweep) {
           this._forceHue = (this._forceHue + 120 * dt) % 360; // 120 deg/sec sweep
           this.lineHue1 = this._forceHue;
@@ -5394,11 +5353,9 @@
         if (!Number.isFinite(this.lineHue2)) this.lineHue2 = (this.lineHue1 + 180) % 360;
 
           this.lineHue1 = (this.lineHue1 + hueDelta) % 360;
-          // Maintain (slowly drifting) offset so both ends advance at same rate
+          // Advance both ends at the same rate.
           this.lineHue2 = (this.lineHue1 + this._lineHue2Offset) % 360;
         }
-
-        // Ensure minimum separation (should already be true due to clamped offset)
 
         this.currentLineColor1 = "hsl(" + this.lineHue1 + ", 100%, 50%)";
         this.currentLineColor2 = "hsl(" + this.lineHue2 + ", 100%, 50%)";
@@ -5466,7 +5423,22 @@
           lineMaxCellOccupancy
         );
       }
-      var linesSuppressed = gatherLinesSuppressed || denseLineOverload;
+      var linesSuppressed = skipConnections || denseLineOverload;
+      // The initial desktop burst can put half a million pairs in one neighborhood
+      // before the FPS controller starts. Keep a stable subset while it disperses.
+      var sampleLimit = 0;
+      if (!linesSuppressed && !lineDetailEnabled && options.velocity !== 0 &&
+          this._startupGravityState === 'waiting' &&
+          numParticles === this._initialDesktopParticleCount) {
+        var pairWork = predictParticlePairWork(grid, gridWidth, gridHeight);
+        var budget = this.glRenderer ? 16000 : 1200;
+        if (pairWork > 64000 + budget) {
+          // Ease back to full detail at the end of the hero fade.
+          var fraction = budget / (pairWork - 64000);
+          var fade = Math.min(1, Math.max(0, (now - this._lineDetailStartupTime - startupHeroDurationMs + 2000) / 2000));
+          sampleLimit = Math.floor(4294967296 * (fraction + (1 - fraction) * fade));
+        }
+      }
 
       if (!linesSuppressed &&
           ((this.glRenderer && this.glRenderer.addLine) || options.blackHoleLineColor === true)) {
@@ -5506,7 +5478,11 @@
               // Interactions within the same cell
               for (var n = m + 1; n < numCellParticles; n++) {
                 var particleB = cellParticles[n];
-                interactParticles(this, particleA, particleB);
+                if (!sampleLimit || sampleIntroPair(particleA, particleB, sampleLimit)) {
+                  interactParticles(this, particleA, particleB);
+                } else if (options.particleRepulsion || options.particleAttraction) {
+                  interactParticleForces(this, particleA, particleB);
+                }
               }
 
               // Interactions with neighboring cells
@@ -5525,7 +5501,11 @@
 
                   for (var k = 0; k < numNeighborParticles; k++) {
                     var particleB = neighborParticles[k];
-                    interactParticles(this, particleA, particleB);
+                    if (!sampleLimit || sampleIntroPair(particleA, particleB, sampleLimit)) {
+                      interactParticles(this, particleA, particleB);
+                    } else if (options.particleRepulsion || options.particleAttraction) {
+                      interactParticleForces(this, particleA, particleB);
+                    }
                   }
                 }
               }
@@ -5536,48 +5516,8 @@
 
       this._drawSelectedParticles();
 
-      // Optional simple particle collisions (elastic bounce)
       if (options.particleCollision) {
-        var radius = (this.options.particleSize || 2);
-        var rad2 = radius + radius;
-        var rad2Sq = rad2 * rad2;
-        for (var gx = 0; gx < gridWidth; gx++) {
-          for (var gy = 0; gy < gridHeight; gy++) {
-            var ci = gx + gy * gridWidth;
-            var arr = grid[ci];
-            var len = arr.length;
-            for (var a = 0; a < len; a++) {
-              var pa = arr[a];
-              for (var b = a + 1; b < len; b++) {
-                var pb = arr[b];
-                var dx = pb.x - pa.x;
-                var dy = pb.y - pa.y;
-                var d2 = dx*dx + dy*dy;
-                if (d2 > 0 && d2 <= rad2Sq) {
-                  var d = Math.sqrt(d2) || 1e-6;
-                  var nx = dx / d;
-                  var ny = dy / d;
-                  // separate overlap
-                  var overlap = rad2 - d;
-                  var half = overlap * 0.5;
-                  pa.x -= nx * half; pa.y -= ny * half;
-                  pb.x += nx * half; pb.y += ny * half;
-                  // reflect velocities along normal (equal mass)
-                  var rvx = pb.velocity.x - pa.velocity.x;
-                  var rvy = pb.velocity.y - pa.velocity.y;
-                  var vn = rvx * nx + rvy * ny;
-                  if (vn < 0) {
-                    var imp = -vn; // coefficient of restitution = 1
-                    pa.velocity.x -= imp * nx;
-                    pa.velocity.y -= imp * ny;
-                    pb.velocity.x += imp * nx;
-                    pb.velocity.y += imp * ny;
-                  }
-                }
-              }
-            }
-          }
-        }
+        resolveGridCollisions(grid, gridWidth, gridHeight, 2 * (options.particleSize || 2));
       }
 
       // After interactions, persist object velocities back into SoA for next frame
@@ -5586,6 +5526,10 @@
         for (var vi = 0; vi < nnSync; vi++) {
           var vpo = particles[vi];
           if (vpo && vpo.velocity) {
+            if (options.particleCollision) {
+              this.posX[vi] = vpo.x;
+              this.posY[vi] = vpo.y;
+            }
             this.velX[vi] = vpo.velocity.x;
             this.velY[vi] = vpo.velocity.y;
           }
@@ -5733,6 +5677,7 @@
       if (this.performanceMonitor && this.performanceMonitor.setParticleCount) {
         this.performanceMonitor.setParticleCount(target);
       }
+      window.dispatchEvent(new CustomEvent('particle-count-change', { detail: { count: target } }));
       return count;
     }),
     (b.prototype._startMiddleMouseSpawn = function(x, y) {
@@ -6212,6 +6157,54 @@
     b
   );
 
+  // The grid cell is at least one diameter wide. Visit each pair once,
+  // including the four forward neighbors across edges and corners.
+  function resolveGridCollisions(grid, width, height, diameter) {
+    var diameterSq = diameter * diameter;
+    for (var x = 0; x < width; x++) {
+      for (var y = 0; y < height; y++) {
+        var cell = grid[x + y * width];
+        if (!cell.length) continue;
+        for (var nx = x; nx <= x + 1 && nx < width; nx++) {
+          for (var ny = nx === x ? y : Math.max(0, y - 1); ny <= y + 1 && ny < height; ny++) {
+            var other = grid[nx + ny * width];
+            if (!other.length) continue;
+            for (var i = 0; i < cell.length; i++) {
+              for (var j = cell === other ? i + 1 : 0; j < other.length; j++) {
+                resolveCollision(cell[i], other[j], diameter, diameterSq);
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  function resolveCollision(a, b, diameter, diameterSq) {
+    var dx = b.x - a.x, dy = b.y - a.y;
+    var distanceSq = dx * dx + dy * dy;
+    if (distanceSq > diameterSq) return;
+    var distance = Math.sqrt(distanceSq);
+    // Coincident centers have no normal. Use a deterministic axis.
+    var nx = distance ? dx / distance : 1;
+    var ny = distance ? dy / distance : 0;
+    var half = (diameter - distance) * 0.5;
+    a.x -= nx * half; a.y -= ny * half;
+    b.x += nx * half; b.y += ny * half;
+    var approach = (b.velocity.x - a.velocity.x) * nx + (b.velocity.y - a.velocity.y) * ny;
+    if (approach < 0) {
+      a.velocity.x += approach * nx;
+      a.velocity.y += approach * ny;
+      b.velocity.x -= approach * nx;
+      b.velocity.y -= approach * ny;
+    }
+  }
+
+  function sampleIntroPair(a, b, limit) {
+    // Symmetric hash so that crossing a grid boundary never rerolls a pair.
+    return (Math.imul((a.index + 11) * (b.index + 11), 0x9e3779b1) >>> 0) < limit;
+  }
+
   function predictParticlePairWork(grid, gridWidth, gridHeight) {
     var pairWork = 0;
     for (var x = 0; x < gridWidth; x++) {
@@ -6323,29 +6316,20 @@
 
     if (distanceSq < 0.0001) return;
 
-  // Respect toggle: only apply particle repulsion when enabled
-  var interDistSq = options.particleInteractionDistance * options.particleInteractionDistance;
-  if (distanceSq < interDistSq) {
-    var distance = Math.sqrt(distanceSq);
-    var cx = (particleA.x + particleB.x) / 2;
-    var cy = (particleA.y + particleB.y) / 2;
-    if (options.particleRepulsion) {
-      applyParticleInteraction(particleA, particleB, cx, cy, options.particleInteractionDistance, options.particleRepulsionForce);
-    } else if (options.particleAttraction) {
-      applyParticleInteraction(
-        particleA,
-        particleB,
-        cx,
-        cy,
-        options.particleInteractionDistance,
-        -Math.abs(options.particleAttractionForce)
-      );
+    var lineDistSq = options.lineConnectionDistance * options.lineConnectionDistance;
+    var interDistSq = options.particleInteractionDistance * options.particleInteractionDistance;
+    if (distanceSq > lineDistSq && distanceSq >= interDistSq) return;
+
+    if (distanceSq < interDistSq && (options.particleRepulsion || options.particleAttraction)) {
+      var cx = (particleA.x + particleB.x) / 2;
+      var cy = (particleA.y + particleB.y) / 2;
+      var force = options.particleRepulsion
+        ? options.particleRepulsionForce
+        : -Math.abs(options.particleAttractionForce);
+      applyParticleInteraction(particleA, particleB, cx, cy, options.particleInteractionDistance, force);
     }
-  }
 
-    if (distanceSq > options.maxColorChangeDistance * options.maxColorChangeDistance) return;
-
-    if (distanceSq <= options.lineConnectionDistance * options.lineConnectionDistance) {
+    if (distanceSq <= lineDistSq) {
       var distance = Math.sqrt(distanceSq);
       var g = network.g;
       var gradient = null;

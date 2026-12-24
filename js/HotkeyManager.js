@@ -87,11 +87,15 @@
    */
   HotkeyManager.prototype.shouldIgnore = function(event) {
     const target = event.target;
+    // Only the selection commands own modified shortcuts. Leave browser keys alone.
+    if (event.altKey) return true;
+    if ((event.ctrlKey || event.metaKey) &&
+        (event.shiftKey || !['a', 'c', 'v', 'z'].includes(event.key.toLowerCase()))) return true;
     if (!target) return false;
     
     // Ignore if typing in input/textarea/contenteditable
     const tagName = target.tagName;
-    if (tagName === 'INPUT' && target.type === 'text') return true;
+    if (tagName === 'INPUT' || tagName === 'SELECT' || event.isComposing) return true;
     if (tagName === 'TEXTAREA') return true;
     if (target.isContentEditable) return true;
     

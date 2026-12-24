@@ -106,6 +106,7 @@ async function main() {
     assert.strictEqual(await page.evaluate(() => Boolean(window.particleSettingsUi)), false, 'settings should remain lazy while hidden');
 
     await openControls(page);
+    await page.waitForFunction(() => window.particleInstance.glRenderer?.gl.isContextLost() === false);
     const initial = await snapshot(page);
     assert.deepStrictEqual(initial.params, { attraction: 5, repulsion: 3 });
     assert.deepStrictEqual(initial.options, { attraction: 5, repulsion: 3 });
@@ -140,7 +141,7 @@ async function main() {
       await page.evaluate(({ particleCount, interactionDistance }) => {
         const ui = window.particleSettingsUi;
         const pn = window.particleInstance;
-        pn.numParticles = particleCount;
+        pn.setParticleCount(particleCount);
         pn.options.particleInteractionDistance = interactionDistance;
         ui.params.particleInteractionDistance = interactionDistance;
       }, scenario);
@@ -187,7 +188,7 @@ async function main() {
       ui.params.particleAttractionForce = 1;
       ui.params.particleRepulsionForce = 1;
       window.applyParamsToNetwork(pn, ui.params);
-      pn.numParticles = 100;
+      pn.setParticleCount(100);
       pn.options.particleInteractionDistance = 1;
       ui.params.particleInteractionDistance = 1;
       await new Promise(resolve => setTimeout(resolve, 150));
@@ -207,7 +208,7 @@ async function main() {
       }
 
       ui.togglePane();
-      pn.numParticles = 1632;
+      pn.setParticleCount(1632);
       pn.options.particleInteractionDistance = 33;
       ui.params.particleInteractionDistance = 33;
       await new Promise(resolve => setTimeout(resolve, 250));

@@ -74,6 +74,12 @@ The project implements sophisticated color theory with multiple algorithms:
 
 ## ⚡ Performance
 
+Desktop starts with 1,000 particles. During the opening burst, the renderer samples connections between nearby particles and gradually restores full detail as the title fades. Trails skips line generation while keeping physics active. A resize preserves the current particle count and selection. If WebGL loses its context, Canvas 2D keeps drawing while WebGL recovers.
+
+Fira Code Latin 400 ships locally from [Fontsource](https://fontsource.org/fonts/fira-code) with its [license](fonts/FiraCode-OFL.txt). Analytics loads independently of the simulation.
+
+Run `rtk node scripts/test-site-regressions.js <url>` to check startup, shortcuts, resizing, rendering recovery and collisions in headless Edge. For a side-by-side comparison of the first 1.5 seconds, use `rtk node scripts/benchmark-startup.js <baseline-url> <candidate-url>`. See [the performance log](OPTIMIZATION.md) for measurements.
+
 - **WebGL rendering** for hardware acceleration
 - **Efficient particle management** with spatial partitioning
 - **Real-time performance monitoring** with FPS tracking

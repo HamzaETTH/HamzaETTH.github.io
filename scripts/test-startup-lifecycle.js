@@ -64,6 +64,9 @@ async function main() {
     await page.goto(options.url, { waitUntil: 'domcontentloaded', timeout: 30000 });
     await page.waitForFunction(() => window.particleInstance, null, { timeout: 30000 });
     await page.waitForTimeout(300);
+    // A cold GPU process can lose and restore its initial context during startup.
+    await page.waitForFunction(() => window.particleInstance.glRenderer?.gl.isContextLost() === false,
+      null, { timeout: 5000 });
     const initial = await page.evaluate(() => {
       const pn = window.particleInstance;
       const navigation = performance.getEntriesByType('navigation')[0];
@@ -177,7 +180,11 @@ async function main() {
       assertions.noBrowserErrors = browserErrors.length === 0 && failedRequests.length === 0;
     }
     if (options.expectDeferred) {
-      assertions.allClassicScriptsDeferred = initial.classicScripts.every(script => script.defer && !script.async);
+      assertions.localClassicScriptsDeferred = initial.classicScripts
+        .filter(script => new URL(script.src).origin === new URL(options.url).origin)
+        .every(script => script.defer && !script.async);
+      assertions.analyticsIndependent = initial.classicScripts.some(script =>
+        script.src === 'https://stats.hamzae.com/t.js' && script.async && !script.defer);
       assertions.engineStartedAfterParse = initial.particleInstanceReadyState === 'interactive';
     }
     if (options.expectLazy) {

@@ -55,6 +55,21 @@
       return;
     }
     this.gl = gl;
+    try {
+      this.initResources(container.offsetWidth, container.offsetHeight);
+    } catch (error) {
+      this.canvas.remove();
+      throw error;
+    }
+  }
+
+  // Context restoration invalidates all programs, buffers and offscreen targets.
+  // Reuse the canvas and its listeners, but rebuild every GPU object.
+  ParticleRendererGL.prototype.initResources = function(width, height) {
+    var gl = this.gl;
+    this._cssWidth = this._cssHeight = null;
+    this.lastFrameLines = this.lastFramePoints = 0;
+    this.gravityWellRenderer = null;
     this.gravityWells = [];
     this.gravityWellReducedMotion = false;
     this.gravityWellTrails = false;
@@ -116,8 +131,8 @@
       }
     }
 
-    this.resize(this.canvas.width, this.canvas.height);
-  }
+    this.resize(width, height);
+  };
 
   ParticleRendererGL.prototype.ensureCapacity = function(additionalLines) {
     var neededVertices = (this.vertexCount + additionalLines * 2);
@@ -319,7 +334,7 @@
     this._destroyed = true;
 
     var gl = this.gl;
-    if (gl) {
+    if (gl && !gl.isContextLost()) {
       if (this.gravityWellRenderer && this.gravityWellRenderer.destroy) {
         this.gravityWellRenderer.destroy();
       }

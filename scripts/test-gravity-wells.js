@@ -1243,15 +1243,15 @@ async function runDesktop(browser, options, browserErrors) {
     };
 
     const flowSize = 64;
-    pn.o = Array.from({ length: flowSize }, (_, index) => {
+    // These particles survive the subsequent resize and must render in Canvas 2D.
+    pn.setParticleCount(flowSize);
+    pn.o.forEach((particle, index) => {
       const angle = index * 2.399963229728653;
       const distance = 45 + (index % 11) * 19;
-      return {
-        x: center.x + Math.cos(angle) * distance,
-        y: center.y + Math.sin(angle) * distance,
-        velocity: { x: 0, y: 0 },
-        size: 2
-      };
+      particle.x = center.x + Math.cos(angle) * distance;
+      particle.y = center.y + Math.sin(angle) * distance;
+      particle.velocity = { x: 0, y: 0 };
+      particle.size = 2;
     });
     pn._initSoAFromObjects(flowSize);
     setWells([{ type: 'black', ...center, radius: 150, strength: 12 }]);

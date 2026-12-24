@@ -659,13 +659,18 @@ async function main() {
     await page.setViewportSize({ width: 1270, height: 710 });
     await page.waitForFunction(() => {
       const pn = window.particleInstance;
-      return pn.i.size.width === 1270 && pn.i.size.height === 710 && pn.o.includes(pn.p);
+      return pn.i.size.width === 1270 && pn.i.size.height === 710;
     });
     await page.evaluate(() => {
       const pn = window.particleInstance;
       if (pn._rafId != null) cancelAnimationFrame(pn._rafId);
       pn._rafId = null;
       pn._rafActive = false;
+      if (pn.o.includes(pn.p) || pn.o.length !== pn.numParticles) {
+        throw new Error('Resize inserted a phantom pointer particle');
+      }
+      // Continue testing select-all and undo on the legacy trailing-pointer layout.
+      pn.o.push(pn.p);
       window.__selectionUndoTestEnsureLoop = pn._ensureAnimationLoop;
       pn._ensureAnimationLoop = function() {};
       pn._syncObjectsFromSoA();

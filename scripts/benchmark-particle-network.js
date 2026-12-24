@@ -114,7 +114,10 @@ async function runOne(page, url, variant, profileName, trial, step) {
   const result = await page.evaluate(async ({ profile, count, duration }) => {
     const pn = window.particleInstance;
     const benchmark = new window.BenchmarkSystem(pn);
+    // Old builds clear omitted settings. Compare identical, fully specified scenes.
     window.applyParamsToNetwork(pn, {
+      ...pn.options,
+      velocity: 1,
       interactive: false,
       particleColorCycling: profile.particleColorCycling,
       lineColorCycling: profile.lineColorCycling,
@@ -240,6 +243,9 @@ async function main() {
     page.on('pageerror', error => browserErrors.push({ run: currentRun, type: 'pageerror', text: String(error) }));
 
     await loadVariant(page, options.optimized);
+    // Let initial GPU process startup settle before navigating to the first variant.
+    await page.waitForFunction(() => window.particleInstance.glRenderer?.gl.isContextLost() === false &&
+      performance.now() > 1000, null, { timeout: 6000 });
     const environment = await page.evaluate(() => {
       const canvas = document.createElement('canvas');
       const gl = canvas.getContext('webgl');

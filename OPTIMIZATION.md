@@ -30,6 +30,7 @@ This file is the permanent optimization record. Every optimization must be isola
 | 18 | Full SoA/index architecture | **REJECTED** | Final-engine profile, exact state contract, and two rejected staged A/B experiments below | Revisit only if a future runtime/profile changes the bottleneck |
 | 19 | Adaptive line detail | **COMPLETE** | Five-trial sparse/dense/10k A/B, visual captures, and adaptive regression suite below | Keep; Full remains generous at healthy FPS |
 | 20 | A-key gather line suppression | **COMPLETE** | Nine-trial 185/5k/10k A/B plus focused render, input, cleanup, and physics coverage below | Keep; pair forces and collisions remain authoritative |
+| 21 | Desktop burst and Trails | **COMPLETE** | Three-trial opening measurements, visual checks and focused steady-state repeats below | Keep with documented high-count limitation |
 
 Progress protocol:
 
@@ -975,3 +976,59 @@ All acceptance gates passed: held gather improved by more than 50% at 5,000 and 
 The focused browser test also verifies byte-for-byte particle position/velocity preservation across the point-only rendering decision, first-frame entry, 12-frame release hysteresis, live manual bypass, Trails and Canvas fallback, and healthy WebGL. The normal path skips even the predictor below the minimum possible overload population, which removed the initial microbenchmark overhead. This is an isolated rendering result, not an FPS guarantee; collision and user-enabled pair-force costs remain authoritative and unchanged.
 
 **Decision:** keep. The guard removes the measured catastrophic line bottleneck, preserves ordinary line output exactly, and changes no persistent setting or particle state.
+
+## 2026-12-24 · Desktop burst, Trails and browser resilience
+
+Compared baseline `121511d` with the isolated release tree on Windows, headless Edge 159.0.4402.78, NVIDIA RTX 5080, 1280×720 CSS pixels and DPR 1. Two local servers supplied the two trees. The timing runs used a warmed browser and healthy WebGL contexts. A separate cold-start test observed Canvas 2D during context loss and WebGL after recovery.
+
+### Opening animation
+
+`rtk node scripts/benchmark-startup.js <baseline-url> <candidate-url>` runs three trials per variant and mode, reversing the order on the second trial. It fixes the random seed, stubs analytics and the external font stylesheet, and measures the first 1.5 seconds at 1,000 particles. Update time measures synchronous work in the frame callback. FPS counts frames in that short window, so 60.67 is consistent with a 60 Hz display. Values below are medians across trials. Buffer sizes cover the two CPU-side WebGL line arrays only.
+
+| Mode | Before update | After update | FPS before → after | Min FPS before → after | Peak lines before → after | Buffer KiB before → after |
+|---|---:|---:|---:|---:|---:|---:|
+| Default | 20.6 ms | 2.6 ms | 29.33 → 60.00 | 12.29 → 34.13 | 366,623 → 13,526 | 24,576 → 768 |
+| Trails | 17.2 ms | 0.3 ms | 44.67 → 60.67 | 22.62 → 49.26 | 366,623 → 0 | 24,576 → 96 |
+
+**Keep.** The desktop burst samples a stable subset of links under high predicted pair counts, then restores detail as the hero fades. It retains the full particle population, physics, and existing adaptive controls. Visual checks showed a lighter mesh during the expansion. The point-only experiment removed all initial lines and was rejected. Trails skips link work in both renderers. No connection budget is imposed on the ordinary desktop scene after the intro.
+
+The site now loads Fira Code locally. A held analytics response no longer delays the engine. The new regression suite checks modified shortcuts, all six color methods, line range, resize and touch count retention, collision separation, two forced context losses with recovery, and teardown during loss.
+
+### Steady-state check
+
+For the first implementation, the quick 12-measurement run and full 60-measurement matrix completed with correct counts, active animation, healthy WebGL, settings restored and no browser errors. The benchmark supplies complete settings to both variants because the baseline clears omitted options. It replaces the opening cluster with a new distribution. The figures below report median average FPS and median minimum instantaneous FPS from three trials. At very low frame counts the benchmark's instantaneous minimum can exceed its duration-based average.
+
+`rtk node scripts/benchmark-particle-network.js --baseline <baseline-url> --optimized <candidate-url> --headless --trials 3`
+
+| Profile | Particles | Before FPS | After FPS | Before min | After min |
+|---|---:|---:|---:|---:|---:|
+| static | 1500 | 60.22 | 60.08 | 50.51 | 52.36 |
+| static | 3000 | 47.31 | 47.56 | 35.84 | 35.97 |
+| static | 5000 | 18.89 | 15.52 | 13.81 | 12.42 |
+| static | 10000 | 4.67 | 4.07 | 4.89 | 3.49 |
+| static | 15000 | 2.27 | 2.30 | 2.47 | 2.38 |
+| cyclingGradient | 1500 | 60.09 | 60.15 | 53.76 | 50.51 |
+| cyclingGradient | 3000 | 48.67 | 47.45 | 35.46 | 34.25 |
+| cyclingGradient | 5000 | 17.99 | 18.69 | 14.12 | 16.23 |
+| cyclingGradient | 10000 | 5.13 | 4.71 | 4.80 | 4.42 |
+| cyclingGradient | 15000 | 2.43 | 2.15 | 2.28 | 2.38 |
+
+The first full run showed mixed results for large, unbounded particle counts. Four additional alternating trials per variant at 5,000 and 10,000 particles used `--counts 5000,10000 --trials 4`.
+
+| Profile | Particles | Before FPS | After FPS | Before min | After min |
+|---|---:|---:|---:|---:|---:|
+| static | 5000 | 16.74 | 17.11 | 12.89 | 13.85 |
+| static | 10000 | 4.97 | 4.49 | 4.63 | 4.27 |
+| cyclingGradient | 5000 | 17.84 | 18.00 | 14.47 | 13.77 |
+| cyclingGradient | 10000 | 5.12 | 4.75 | 4.68 | 4.55 |
+
+The first implementation let out-of-range pairs reach velocity validation after removing the incorrect color cutoff. Reject that version. The final version returns early for pairs outside both the line and force ranges. The four-trial repeat below uses that change, as does the opening animation table above.
+
+| Profile | Particles | Before FPS | After FPS | Before min | After min |
+|---|---:|---:|---:|---:|---:|
+| static | 5000 | 18.61 | 19.26 | 15.55 | 15.43 |
+| static | 10000 | 4.71 | 4.87 | 4.57 | 4.81 |
+| cyclingGradient | 5000 | 19.17 | 19.94 | 15.75 | 16.92 |
+| cyclingGradient | 10000 | 5.02 | 4.73 | 4.75 | 4.54 |
+
+**Keep with a known limitation.** Both 5,000-particle profiles and static 10,000 improved in the follow-up. Cycling gradients at 10,000 measured 4.73 versus 5.02 FPS. The startup savings do not solve the cost of drawing millions of segments per frame. The full matrix preceded the range correction. The final targeted runs passed the same count, WebGL, error and restoration checks.

@@ -39,7 +39,8 @@ async function main() {
 
     await page.keyboard.press('c');
     await page.waitForFunction(
-      () => window.particleSettingsUi && !document.querySelector('.particle-controls-body')?.hidden,
+      () => window.particleInstance.glRenderer?.gl.isContextLost() === false &&
+        window.particleSettingsUi && !document.querySelector('.particle-controls-body')?.hidden,
       null,
       { timeout: 30000 }
     );
@@ -521,8 +522,8 @@ async function main() {
       jitterAccounting: runtime.jitter.emittedSegments === runtime.jitter.acceptedLogicalLines * 6 &&
         runtime.jitter.candidateSegments === runtime.jitter.candidateConnections * 6 &&
         runtime.jitter.emittedSegments <= 96000,
-      trailsAndFallback: runtime.trails.acceptedLogicalLines === runtime.jitter.acceptedLogicalLines &&
-        runtime.trails.candidateSegments === runtime.jitter.candidateSegments &&
+      trailsAndFallback: runtime.trails.acceptedLogicalLines === 0 &&
+        runtime.trails.candidateSegments === 0 && runtime.trails.emittedSegments === 0 &&
         runtime.webgl.acceptedLogicalLines === runtime.fallback.acceptedLogicalLines &&
         runtime.webgl.candidateSegments === runtime.fallback.candidateSegments &&
         runtime.webgl.emittedSegments === runtime.fallback.emittedSegments &&

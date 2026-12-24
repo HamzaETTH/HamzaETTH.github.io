@@ -38,7 +38,8 @@ async function main() {
     await page.waitForFunction(() => window.particleInstance && window.BenchmarkSystem, null, { timeout: 30000 });
     await page.keyboard.press('c');
     await page.waitForFunction(
-      () => window.particleSettingsUi && !document.querySelector('.particle-controls-body')?.hidden,
+      () => window.particleInstance.glRenderer?.gl.isContextLost() === false &&
+        window.particleSettingsUi && !document.querySelector('.particle-controls-body')?.hidden,
       null,
       { timeout: 30000 }
     );
