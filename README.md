@@ -11,6 +11,8 @@ This is a modern, minimalist personal portfolio website that showcases **Hamza E
 - **Dynamic color cycling** with multiple color theory algorithms
 - **Performance monitoring** with real-time FPS and particle count
 - **Interactive controls** via keyboard shortcuts and UI panels
+Run `rtk node scripts/test-simulation.js <url>` for physics and line limits. Use `rtk node scripts/test-collision-sound.js <url>` for controls and silent Web Audio verification.
+
 - **WebGL rendering** for optimal performance
 
 ### Visual Effects
@@ -31,6 +33,7 @@ This is a modern, minimalist personal portfolio website that showcases **Hamza E
 
 - **M key**: Cycle through color differentiation methods
 - **P key**: Toggle performance overlay
+- **S** toggles collision sound after you enable **Controls → Main → Particles → Particle Collision**. You can also use **Collision Sound (S)** in the same panel. Sound starts off and switches off when you disable collisions or reset physics.
 - **UI Panel**: Access detailed configuration options
 - **Controls → Wells → Browse Presets**: Search 60 well arrangements, including wide scattered fields and distributed traps; apply with Undo, then adjust spacing, rotation, and strength. See the [preset library guide](docs/gravity-well-presets.md).
 
@@ -75,6 +78,8 @@ The project implements sophisticated color theory with multiple algorithms:
 ## ⚡ Performance
 
 Desktop starts with 1,000 particles. During the opening burst, the renderer samples connections between nearby particles and gradually restores full detail as the title fades. Trails skips line generation while keeping physics active. A resize preserves the current particle count and selection. If WebGL loses its context, Canvas 2D keeps drawing while WebGL recovers.
+
+Physics runs at 60 ticks per second with interpolated drawing. In dense scenes, automatic line detail checks a limited subset of potential links while forces and collisions still use the full neighborhood. Turn adaptive detail off manually to draw all eligible links. Oversized WebGL line arrays shrink after at least three seconds and 30 frames of low use.
 
 Fira Code Latin 400 ships locally from [Fontsource](https://fontsource.org/fonts/fira-code) with its [license](fonts/FiraCode-OFL.txt). Analytics loads independently of the simulation.
 

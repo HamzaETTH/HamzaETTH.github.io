@@ -38,8 +38,12 @@ async function main() {
       window.__applyVisibilityTestParams = module.applyParamsToNetwork;
     });
 
+    // Sample steady animation after the cold WebGL startup. A 30 Hz browser
+    // delivers only 7-8 frames in 250 ms, below the ten-frame loop check.
+    await page.waitForFunction(() => performance.now() > 1800 && window.particleInstance._rafActive);
     const lifecycle = await page.evaluate(async () => {
       const pn = window.particleInstance;
+      const sampleMs = 500;
       const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
       const originalVelocity = pn.options.velocity;
       const originalUpdate = pn.update;
@@ -80,16 +84,16 @@ async function main() {
         velocity: pn.options.velocity
       });
 
-      await wait(250);
+      await wait(sampleMs);
       const visibleRunning = resetSample();
 
       setHidden(true);
-      await wait(250);
+      await wait(sampleMs);
       const hiddenRunning = { ...resetSample(), state: state() };
 
       setHidden(false);
       document.dispatchEvent(new Event('visibilitychange'));
-      await wait(250);
+      await wait(sampleMs);
       const resumedRunning = { ...resetSample(), state: state() };
 
       pn.options.velocity = 0;
@@ -107,12 +111,12 @@ async function main() {
         ...pn.options,
         velocity: originalVelocity || 1
       });
-      await wait(150);
+      await wait(sampleMs);
       const restartedWhileHidden = { ...resetSample(), state: state() };
 
       setHidden(false);
       document.dispatchEvent(new Event('visibilitychange'));
-      await wait(250);
+      await wait(sampleMs);
       const resumedAfterHiddenRestart = { ...resetSample(), state: state() };
 
       return {

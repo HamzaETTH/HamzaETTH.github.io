@@ -413,6 +413,8 @@
     diagnostics.coverageTileCrossings = 0;
     diagnostics.maxCellOccupancy = 0;
     diagnostics.predictedPairWork = 0;
+    diagnostics.visitedPairs = 0;
+    diagnostics.neighborGroups = 0;
     diagnostics.denseOverload = false;
     diagnostics.pointOnly = false;
     diagnostics.pressure = false;
@@ -665,7 +667,7 @@
       var cellularClusters = network.options.cellularLineClusters === true;
       var levels = cellularClusters ? CELLULAR_LINE_DETAIL_LEVELS : LINE_DETAIL_LEVELS;
       var level = levels[network._lineDetailQualityIndex];
-      if (!cellularClusters) {
+      if (!cellularClusters && !diagnostics.neighborGroups) {
         var lowIndex = Math.min(indexA, indexB) + 1;
         var highIndex = Math.max(indexA, indexB) + 1;
         var pairHash = Math.imul(lowIndex, 0x45d9f3b) ^ Math.imul(highIndex, 0x119de1f3);
@@ -1512,7 +1514,7 @@
 	        this._resumeOnVisible = true;
 	        return;
 	      }
-	      this._lastUpdateTime = performance.now();
+	      this._resetSimulationClock(performance.now());
 	      this._rafActive = true;
 	      this._rafId = requestAnimationFrame(this.update);
 	    }),
@@ -2662,8 +2664,8 @@
 	      selectedParticles.forEach(function(index) {
 	        if (index < 0 || index >= this.numParticles) return;
 	        var particle = this.o[index];
-	        var particleX = this.posX ? this.posX[index] : particle.x;
-	        var particleY = this.posY ? this.posY[index] : particle.y;
+	        var particleX = particle.x;
+	        var particleY = particle.y;
 	        var radius = Math.max(4, (particle.size || this.options.particleSize || 2) + 3);
 	        bounds.left = Math.min(bounds.left, particleX - radius);
 	        bounds.right = Math.max(bounds.right, particleX + radius);
@@ -5180,7 +5182,7 @@
       // Bind update function once and start loop if not already active
       this.update = this.update.bind(this);
       // Initialize timebase for dt-based animations
-      this._lastUpdateTime = performance.now();
+      this._resetSimulationClock(performance.now());
       this._debugNextLogTime = this._lastUpdateTime + 1000; // 1s throttle for debug logs
       if (!this._rafActive) {
         this._rafActive = true;
@@ -5202,20 +5204,82 @@
     }),
     (b.prototype.setupPerformanceOverlay = function () { /* no-op */ }),
     (b.prototype.updatePerformanceOverlay = function () { /* no-op */ }),
-    (b.prototype.update = function () {
+    (b.prototype._resetSimulationClock = function(now) {
+      this._lastUpdateTime = now;
+      this._simulationAccumulator = 0;
+      this._canInterpolate = false;
+    }),
+    (b.prototype._applyParticleInteractions = function(grid) {
+      // Physics always visits the complete neighborhood, independent of link detail.
       var options = this.options;
-      // Compute dt in seconds, clamp to avoid huge jumps on tab re-activation
-      var now = performance.now();
-      var elapsedSeconds = Math.max((now - (this._lastUpdateTime || now)) / 1000, 0);
+      var forces = options.particleRepulsion || options.particleAttraction;
+      if (!forces && !options.particleCollision) return;
+      if (!grid) grid = populateParticleGrid(this, this.o, this.numParticles);
+      if (forces) interactParticleForcesInGrid(this, grid, this.gridWidth, this.gridHeight);
+      if (options.particleCollision) {
+        resolveGridCollisions(grid, this.gridWidth, this.gridHeight, 2 * (options.particleSize || 2), this._collisionAudio);
+      }
+      for (var i = 0; i < this.numParticles; i++) {
+        var p = this.o[i];
+        if (options.particleCollision) {
+          this.posX[i] = p.x;
+          this.posY[i] = p.y;
+        }
+        this.velX[i] = p.velocity.x;
+        this.velY[i] = p.velocity.y;
+      }
+    }),
+    (b.prototype._advanceSimulation = function(now, dt, animated) {
+      if (!this.numParticles) return false;
+      // Velocities and force coefficients are expressed per 60 Hz tick. Explicit
+      // update() calls still advance exactly one tick, including in paused scenes.
+      var tick = 1 / 60;
+      var total = animated ? (this._simulationAccumulator || 0) + dt : tick;
+      var steps = Math.floor(total * 60 + 1e-8);
+      var remainder = this._simulationAccumulator = Math.max(0, total - steps * tick);
+      var smooth = animated && !this._gatherActive && !this._cursorCaptureActive &&
+        !this._objectSelectionDrag && this._shouldAnimate();
+      this._dt = tick;
+      for (var step = steps; step > 0; step--) {
+        if (smooth && step === 1) {
+          if (!this._prevX || this._prevX.length !== this.posX.length) {
+            this._prevX = new Float32Array(this.posX.length);
+            this._prevY = new Float32Array(this.posY.length);
+          }
+          this._prevX.set(this.posX);
+          this._prevY.set(this.posY);
+        }
+        this._updateSoA(now - (remainder + (step - 1) * tick) * 1000);
+        this._syncObjectsFromSoA();
+        if (animated) this._applyParticleInteractions();
+        this._canInterpolate = smooth;
+      }
+      this._dt = dt;
+      if (!smooth || !this._canInterpolate) return false;
+
+      // Only the draw coordinates are interpolated. Don't trace a path across
+      // the entire canvas when a particle wraps to the opposite edge.
+      var alpha = remainder * 60;
+      var halfWidth = this.i.size.width / 2, halfHeight = this.i.size.height / 2;
+      for (var i = 0; i < this.numParticles; i++) {
+        var dx = this.posX[i] - this._prevX[i], dy = this.posY[i] - this._prevY[i];
+        if (Math.abs(dx) > halfWidth || Math.abs(dy) > halfHeight) continue;
+        this.o[i].x = this._prevX[i] + alpha * dx;
+        this.o[i].y = this._prevY[i] + alpha * dy;
+      }
+      return true;
+    }),
+    (b.prototype.update = function (timestamp) {
+      var options = this.options;
+      var animated = Number.isFinite(timestamp);
+      var now = animated ? Math.max(timestamp, this._lastUpdateTime || 0) : performance.now();
+      var elapsedSeconds = Math.max((now - this._lastUpdateTime) / 1000, 0);
+      // At most six steps for a long frame. Resuming a hidden page resets the clock.
       var dt = Math.min(elapsedSeconds, 0.1);
       this._lastUpdateTime = now;
       this._dt = dt;
       this._emitMiddleMouseParticles(dt);
-      // Update motion using SoA for performance, then sync back to objects for rendering/grid
-      if (this.numParticles > 0) {
-        this._updateSoA();
-        this._syncObjectsFromSoA();
-      }
+      var interpolated = this._advanceSimulation(now, dt, animated);
       var particles = this.o;
       var numParticles = particles.length;
       var g = this.g;
@@ -5265,28 +5329,16 @@
       prepareFrameParticleColor(this, dt);
 
       // Build the grid
-      var gridCellSize = this.gridCellSize;
       var gridWidth = this.gridWidth;
       var gridHeight = this.gridHeight;
-      var gridSize = this.gridSize;
 
-      // Touch-clearing grid reuse
-      if (!this.grid) {
-        this.grid = new Array(gridSize);
-        for (i = 0; i < gridSize; i++) this.grid[i] = [];
-        this._touchedCells = [];
-      } else if (this.grid.length !== gridSize) {
-        this.grid = new Array(gridSize);
-        for (i = 0; i < gridSize; i++) this.grid[i] = [];
-        this._touchedCells = [];
-      } else {
-        for (i = 0; i < (this._touchedCells ? this._touchedCells.length : 0); i++) {
-          this.grid[this._touchedCells[i]].length = 0;
-        }
-        if (this._touchedCells) this._touchedCells.length = 0; else this._touchedCells = [];
-      }
-      var grid = this.grid;
+      var grid = populateParticleGrid(this, particles, numParticles);
       var skipConnections = this._gatherActive === true || options.trails === true;
+      var predictedLinePairWork = !skipConnections && numParticles >= 1800
+        ? predictParticlePairWork(grid, gridWidth, gridHeight) : 0;
+      if (this._adaptiveLineDetailController) {
+        this._adaptiveLineDetailController.observePairWork(predictedLinePairWork);
+      }
       if (skipConnections) {
         this._lineDetailDenseOverload = false;
         this._lineDetailDenseSafeFrames = 0;
@@ -5296,24 +5348,12 @@
         : prepareLineDetailFrame(this);
       var lineMaxCellOccupancy = 0;
       var denseLineOverload = false;
-
-      // Assign particles to grid cells
-      for (i = 0; i < numParticles; i++) {
-        var particle = particles[i];
-
-        var gridX = Math.floor(particle.x / gridCellSize);
-        var gridY = Math.floor(particle.y / gridCellSize);
-
-        gridX = Math.min(Math.max(gridX, 0), gridWidth - 1);
-        gridY = Math.min(Math.max(gridY, 0), gridHeight - 1);
-
-        var cellIndex = gridX + gridY * gridWidth;
-        if (grid[cellIndex].length === 0) this._touchedCells.push(cellIndex);
-        grid[cellIndex].push(particle);
-        if (lineDetailEnabled && grid[cellIndex].length > lineMaxCellOccupancy) {
-          lineMaxCellOccupancy = grid[cellIndex].length;
+      if (lineDetailEnabled) {
+        for (i = 0; i < this._touchedCells.length; i++) {
+          lineMaxCellOccupancy = Math.max(lineMaxCellOccupancy, grid[this._touchedCells[i]].length);
         }
-        if (lineDetailEnabled) {
+        for (i = 0; i < numParticles; i++) {
+          var particle = particles[i];
           var coverageX = Math.min(
             Math.max(Math.floor(particle.x / LINE_DETAIL_TILE_SIZE), 0),
             this._lineDetailCoverageColumns - 1
@@ -5411,12 +5451,10 @@
 
       if (lineDetailEnabled) {
         beginLineDetailFrame(this, now, elapsedSeconds, lineMaxCellOccupancy);
-        var possibleLinePairWork = numParticles * (numParticles - 1) / 2;
-        var predictedLinePairWork = possibleLinePairWork >= LINE_DETAIL_OVERLOAD_MIN_PAIR_WORK ||
-          lineMaxCellOccupancy >= LINE_DETAIL_OVERLOAD_MIN_CELL_OCCUPANCY ||
-          this._lineDetailDenseOverload
-          ? predictParticlePairWork(grid, gridWidth, gridHeight)
-          : 0;
+        if (numParticles < 1800 && (numParticles * (numParticles - 1) / 2 >= LINE_DETAIL_OVERLOAD_MIN_PAIR_WORK ||
+            lineMaxCellOccupancy >= LINE_DETAIL_OVERLOAD_MIN_CELL_OCCUPANCY || this._lineDetailDenseOverload)) {
+          predictedLinePairWork = predictParticlePairWork(grid, gridWidth, gridHeight);
+        }
         denseLineOverload = updateDenseLineOverload(
           this,
           predictedLinePairWork,
@@ -5424,6 +5462,7 @@
         );
       }
       var linesSuppressed = skipConnections || denseLineOverload;
+      if (!linesSuppressed) this.lineDetailDiagnostics.visitedPairs = predictedLinePairWork;
       // The initial desktop burst can put half a million pairs in one neighborhood
       // before the FPS controller starts. Keep a stable subset while it disperses.
       var sampleLimit = 0;
@@ -5446,12 +5485,11 @@
       }
       if (!linesSuppressed) prepareBlackHoleLineTints(this, particles, numParticles);
 
-      // Process interactions
       if (linesSuppressed) {
         drawGatheredParticles(this, particles, numParticles);
-        if (options.particleRepulsion || options.particleAttraction) {
-          interactParticleForcesInGrid(this, grid, gridWidth, gridHeight);
-        }
+      } else if (options.adaptiveLineDetail && predictedLinePairWork >= 350000 && numParticles >= 1800) {
+        drawGatheredParticles(this, particles, numParticles);
+        drawBudgetedConnections(this, grid, predictedLinePairWork);
       } else {
         for (var x = 0; x < gridWidth; x++) {
           for (var y = 0; y < gridHeight; y++) {
@@ -5480,8 +5518,6 @@
                 var particleB = cellParticles[n];
                 if (!sampleLimit || sampleIntroPair(particleA, particleB, sampleLimit)) {
                   interactParticles(this, particleA, particleB);
-                } else if (options.particleRepulsion || options.particleAttraction) {
-                  interactParticleForces(this, particleA, particleB);
                 }
               }
 
@@ -5503,8 +5539,6 @@
                     var particleB = neighborParticles[k];
                     if (!sampleLimit || sampleIntroPair(particleA, particleB, sampleLimit)) {
                       interactParticles(this, particleA, particleB);
-                    } else if (options.particleRepulsion || options.particleAttraction) {
-                      interactParticleForces(this, particleA, particleB);
                     }
                   }
                 }
@@ -5515,24 +5549,14 @@
       }
 
       this._drawSelectedParticles();
-
-      if (options.particleCollision) {
-        resolveGridCollisions(grid, gridWidth, gridHeight, 2 * (options.particleSize || 2));
-      }
-
-      // After interactions, persist object velocities back into SoA for next frame
-      if (this.numParticles > 0 && this.velX && this.velY) {
-        var nnSync = this.numParticles | 0;
-        for (var vi = 0; vi < nnSync; vi++) {
-          var vpo = particles[vi];
-          if (vpo && vpo.velocity) {
-            if (options.particleCollision) {
-              this.posX[vi] = vpo.x;
-              this.posY[vi] = vpo.y;
-            }
-            this.velX[vi] = vpo.velocity.x;
-            this.velY[vi] = vpo.velocity.y;
-          }
+      // A manual step draws first and can reuse that exact grid for its single
+      // interaction pass. Animated ticks have already resolved before interpolation.
+      if (!animated && this.numParticles) this._applyParticleInteractions(grid);
+      if (this._collisionAudio && this._collisionAudio.peak > 0) this._collisionAudio.play();
+      if (interpolated) {
+        for (i = 0; i < this.numParticles; i++) {
+          particles[i].x = this.posX[i];
+          particles[i].y = this.posY[i];
         }
       }
 
@@ -5659,6 +5683,7 @@
         particle.velocity.x = Math.cos(angle) * speed;
         particle.velocity.y = Math.sin(angle) * speed;
         spawned[i] = particle;
+        this._canInterpolate = false;
         this.posX[index] = particle.x;
         this.posY[index] = particle.y;
         this.velX[index] = particle.velocity.x;
@@ -5711,6 +5736,7 @@
     }),
     // Initialize Structure-of-Arrays buffers from current object particles (excluding interactive pointer)
     (b.prototype._initSoAFromObjects = function(count) {
+      this._canInterpolate = false;
       this.numParticles = count|0;
       var n = this.numParticles;
       this.posX = new Float32Array(n);
@@ -5736,7 +5762,7 @@
       }
     }),
     // Update SoA physics for all particles
-    (b.prototype._updateSoA = function() {
+    (b.prototype._updateSoA = function(stepTime) {
       var n = this.numParticles|0;
       var ax = this.attractionForce ? this.attractionForce.x : 0;
       var ay = this.attractionForce ? this.attractionForce.y : 0;
@@ -6047,7 +6073,7 @@
         // Curved drift motion: apply perpendicular bias to velocity
         if (this.options.curvedDrift) {
           // Pseudo-random but temporal: use particle index + time
-          var t = (this._lastUpdateTime || 0) * 0.001 * this.options.curvedDriftNoiseSpeed; // seconds
+          var t = (stepTime || this._lastUpdateTime || 0) * 0.001 * this.options.curvedDriftNoiseSpeed; // seconds
           var phase = i * 12.9898 + t * 6.283185307179586; // 2π per second scaled
           var s = Math.sin(phase);
           // Perpendicular normalized direction to current velocity (fallback when near zero)
@@ -6144,6 +6170,7 @@
     }),
     // Sync object array from SoA for rendering and grid assignment
     (b.prototype._syncObjectsFromSoA = function() {
+      this._canInterpolate = false;
       var n = this.numParticles|0;
       for (var i = 0; i < n; i++) {
         var p = this.o[i];
@@ -6159,7 +6186,7 @@
 
   // The grid cell is at least one diameter wide. Visit each pair once,
   // including the four forward neighbors across edges and corners.
-  function resolveGridCollisions(grid, width, height, diameter) {
+  function resolveGridCollisions(grid, width, height, diameter, audio) {
     var diameterSq = diameter * diameter;
     for (var x = 0; x < width; x++) {
       for (var y = 0; y < height; y++) {
@@ -6171,7 +6198,7 @@
             if (!other.length) continue;
             for (var i = 0; i < cell.length; i++) {
               for (var j = cell === other ? i + 1 : 0; j < other.length; j++) {
-                resolveCollision(cell[i], other[j], diameter, diameterSq);
+                resolveCollision(cell[i], other[j], diameter, diameterSq, audio);
               }
             }
           }
@@ -6180,7 +6207,7 @@
     }
   }
 
-  function resolveCollision(a, b, diameter, diameterSq) {
+  function resolveCollision(a, b, diameter, diameterSq, audio) {
     var dx = b.x - a.x, dy = b.y - a.y;
     var distanceSq = dx * dx + dy * dy;
     if (distanceSq > diameterSq) return;
@@ -6193,6 +6220,7 @@
     b.x += nx * half; b.y += ny * half;
     var approach = (b.velocity.x - a.velocity.x) * nx + (b.velocity.y - a.velocity.y) * ny;
     if (approach < 0) {
+      if (audio && -approach > audio.peak) audio.peak = -approach;
       a.velocity.x += approach * nx;
       a.velocity.y += approach * ny;
       b.velocity.x -= approach * nx;
@@ -6203,6 +6231,106 @@
   function sampleIntroPair(a, b, limit) {
     // Symmetric hash so that crossing a grid boundary never rerolls a pair.
     return (Math.imul((a.index + 11) * (b.index + 11), 0x9e3779b1) >>> 0) < limit;
+  }
+
+  function populateParticleGrid(network, particles, numParticles) {
+    var gridWidth = network.gridWidth, gridHeight = network.gridHeight;
+    var gridSize = network.gridSize, gridCellSize = network.gridCellSize;
+    var i;
+    // Touch-clearing grid reuse
+    if (!network.grid) {
+      network.grid = new Array(gridSize);
+      for (i = 0; i < gridSize; i++) network.grid[i] = [];
+      network._touchedCells = [];
+    } else if (network.grid.length !== gridSize) {
+      network.grid = new Array(gridSize);
+      for (i = 0; i < gridSize; i++) network.grid[i] = [];
+      network._touchedCells = [];
+    } else {
+      for (i = 0; i < (network._touchedCells ? network._touchedCells.length : 0); i++) {
+        network.grid[network._touchedCells[i]].length = 0;
+      }
+      if (network._touchedCells) network._touchedCells.length = 0; else network._touchedCells = [];
+    }
+    var grid = network.grid;
+    // Assign particles to grid cells
+    for (i = 0; i < numParticles; i++) {
+      var particle = particles[i];
+
+      var gridX = Math.floor(particle.x / gridCellSize);
+      var gridY = Math.floor(particle.y / gridCellSize);
+
+      gridX = Math.min(Math.max(gridX, 0), gridWidth - 1);
+      gridY = Math.min(Math.max(gridY, 0), gridHeight - 1);
+
+      var cellIndex = gridX + gridY * gridWidth;
+      if (grid[cellIndex].length === 0) network._touchedCells.push(cellIndex);
+      grid[cellIndex].push(particle);
+    }
+    return grid;
+  }
+
+  // Split each cell by stable particle ID. The same ID always lands in the
+  // same group across cell boundaries, so links do not reroll as particles move.
+  // Only inspect matching groups in the five forward cells. The ordinary grid
+  // remains intact for collision and force traversal.
+  function drawBudgetedConnections(network, grid, work) {
+    var diagnostics = network.lineDetailDiagnostics;
+    var width = network.gridWidth, height = network.gridHeight;
+    var count = network.numParticles, cells = network._touchedCells;
+    var target = [160000, 90000, 50000][network._lineDetailQualityIndex];
+    var groups = network._neighborGroups || 1;
+    // Powers of two keep existing pairs nested across quality changes.
+    while (groups < 256 && work > target * groups * 1.25) groups *= 2;
+    while (groups > 1 && work < target * groups * 0.45) groups /= 2;
+    network._neighborGroups = groups;
+    diagnostics.neighborGroups = groups;
+    diagnostics.visitedPairs = 0;
+    var capacity = cells.length * groups;
+    if (!network._neighborHeads || network._neighborHeads.length < capacity) {
+      network._neighborHeads = new Int32Array(capacity);
+    }
+    if (!network._neighborNext || network._neighborNext.length < count) {
+      network._neighborNext = new Int32Array(count);
+    }
+    var heads = network._neighborHeads, next = network._neighborNext;
+    heads.fill(-1, 0, capacity);
+    var shift = 32 - Math.log2(groups);
+    for (var i = 0; i < cells.length; i++) {
+      var cell = grid[cells[i]];
+      cell.groupOffset = i * groups;
+      for (var j = cell.length - 1; j >= 0; j--) {
+        var id = cell[j].index;
+        var slot = cell.groupOffset + (Math.imul(id + 1, 0x9e3779b1) >>> shift);
+        next[id] = heads[slot];
+        heads[slot] = id;
+      }
+    }
+
+    var particles = network.o;
+    var maxChecks = Math.min(48, Math.ceil(target * 2 / count));
+    for (var c = 0; c < cells.length; c++) {
+      var cellIndex = cells[c];
+      var x = cellIndex % width, y = Math.floor(cellIndex / width);
+      var source = grid[cellIndex];
+      for (var m = 0; m < source.length; m++) {
+        var a = source[m];
+        var group = Math.imul(a.index + 1, 0x9e3779b1) >>> shift;
+        var remaining = maxChecks;
+        for (var nx = x; nx <= x + 1 && nx < width && remaining; nx++) {
+          for (var ny = nx === x ? y : Math.max(0, y - 1); ny <= y + 1 && ny < height && remaining; ny++) {
+            var other = grid[nx + ny * width];
+            if (!other.length) continue;
+            var first = source === other ? next[a.index] : heads[other.groupOffset + group];
+            for (var b = first; b >= 0 && remaining; b = next[b]) {
+              interactParticles(network, a, particles[b]);
+              remaining--;
+            }
+          }
+        }
+        diagnostics.visitedPairs += maxChecks - remaining;
+      }
+    }
   }
 
   function predictParticlePairWork(grid, gridWidth, gridHeight) {
@@ -6317,18 +6445,6 @@
     if (distanceSq < 0.0001) return;
 
     var lineDistSq = options.lineConnectionDistance * options.lineConnectionDistance;
-    var interDistSq = options.particleInteractionDistance * options.particleInteractionDistance;
-    if (distanceSq > lineDistSq && distanceSq >= interDistSq) return;
-
-    if (distanceSq < interDistSq && (options.particleRepulsion || options.particleAttraction)) {
-      var cx = (particleA.x + particleB.x) / 2;
-      var cy = (particleA.y + particleB.y) / 2;
-      var force = options.particleRepulsion
-        ? options.particleRepulsionForce
-        : -Math.abs(options.particleAttractionForce);
-      applyParticleInteraction(particleA, particleB, cx, cy, options.particleInteractionDistance, force);
-    }
-
     if (distanceSq <= lineDistSq) {
       var distance = Math.sqrt(distanceSq);
       var g = network.g;

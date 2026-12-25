@@ -152,7 +152,7 @@ async function main() {
       afterRepeatToggle.tweakpaneRequestCount = responses.filter(isTweakpaneUrl).length;
     }
 
-    const expectedHotkeys = ['a', 'b', 'c', 'd', 'delete', 'escape', 'h', 'i', 'l', 'm', 'p', 'r', 'v', 'w', 'z'];
+    const expectedHotkeys = ['a', 'b', 'c', 'd', 'delete', 'escape', 'h', 'i', 'l', 'm', 'p', 'r', 's', 'v', 'w', 'z'];
     const expectedClassicScripts = ['Config.js', 'ColorUtils.js', 'PerformanceMonitor.js', 'ParticleRenderer.js',
       'GravityWellRendererGL.js', 'ParticleRendererGL.js', 'ParticleLifecycle.js', 'GravityWellPresets.js',
       'ParticleNetwork.js', 'Benchmark.js', 'HotkeyManager.js'].map(file => new URL(`./js/${file}`, options.url).href);

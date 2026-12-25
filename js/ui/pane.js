@@ -1,5 +1,6 @@
 import { rgbArrayToHex, randInt, rand01, randBool, randHex } from './utils.js';
 import { applyParamsToNetwork, applyPhysicsParamsToNetwork } from './applyParams.js';
+import { setCollisionSound } from './collisionAudio.js';
 import { mountMobileControls } from './mobileControls.js';
 import { createGravityWellPresetBrowser } from './gravityWellPresetBrowser.js';
 
@@ -63,6 +64,7 @@ function installAutoAdaptiveLineDetail(pn, params) {
   let lowWindows = 0;
   let highWindows = 0;
   let autoOwned = false;
+  let denseScene = false;
   let manualOverride = false;
   let paused = document.hidden;
   let syncingBindings = false;
@@ -101,6 +103,17 @@ function installAutoAdaptiveLineDetail(pn, params) {
         if (typeof binding.refresh === 'function') binding.refresh();
       }
     },
+    // Protect the first expensive frame, before there is a low-FPS history.
+    // Keep automatic detail active while a full traversal would still be expensive.
+    observePairWork(work) {
+      denseScene = work >= (denseScene ? 350000 : 500000);
+      if (!denseScene || manualOverride || destroyed || pn.options.autoAdaptiveLineDetail === false) return;
+      if (!pn.options.adaptiveLineDetail) {
+        autoOwned = true;
+        resetSampling();
+        writeAdaptiveLineDetail(true);
+      }
+    },
     noteManualChange(enabled) {
       if (destroyed) return;
       manualOverride = true;
@@ -131,6 +144,7 @@ function installAutoAdaptiveLineDetail(pn, params) {
     },
     reset(now = performance.now()) {
       manualOverride = false;
+      denseScene = false;
       autoOwned = false;
       paused = document.hidden;
       startupUntil = now + AUTO_LINE_DETAIL_STARTUP_DELAY_MS;
@@ -166,7 +180,7 @@ function installAutoAdaptiveLineDetail(pn, params) {
 
       if (autoOwned) {
         lowWindows = 0;
-        highWindows = fps > AUTO_LINE_DETAIL_HIGH_FPS ? highWindows + 1 : 0;
+        highWindows = !denseScene && fps > AUTO_LINE_DETAIL_HIGH_FPS ? highWindows + 1 : 0;
         if (highWindows >= AUTO_LINE_DETAIL_HIGH_WINDOWS) {
           autoOwned = false;
           resetSampling();
@@ -344,6 +358,7 @@ function buildParamsFromNetwork(pn) {
     particleAttraction: !!o.particleAttraction,
     particleAttractionForce: o.particleAttractionForce != null ? o.particleAttractionForce : 5,
     particleCollision: !!o.particleCollision,
+    collisionSound: !!pn._collisionAudio,
 
     // Lines
     gradientEffect: o.gradientEffect !== false,
@@ -439,7 +454,7 @@ async function buildPane() {
   const PARAMS = buildParamsFromNetwork(pn);
   const adaptiveLineDetailController = pn._adaptiveLineDetailController;
   // Snapshot current as reset baseline rather than global defaults
-  const DEFAULTS = { ...PARAMS };
+  const DEFAULTS = { ...PARAMS, collisionSound: false };
   if (adaptiveLineDetailController) {
     DEFAULTS.adaptiveLineDetail = adaptiveLineDetailController.initialAdaptiveLineDetail;
   }
@@ -492,6 +507,7 @@ async function buildPane() {
   }
 
   function doResetPhysics() {
+    changeCollisionSound(false);
     const nextPhysics = { ...STARTUP_PHYSICS };
     const activePreset = pn.activeGravityWellPreset && window.GravityWellPresets
       ? window.GravityWellPresets.get(pn.activeGravityWellPreset.id)
@@ -535,6 +551,7 @@ async function buildPane() {
 
   // Shared reset that truly restores defaults and clears transient state
   function doReset() {
+    changeCollisionSound(false);
     if (adaptiveLineDetailController) adaptiveLineDetailController.reset();
     Object.keys(DEFAULTS).forEach(k => { PARAMS[k] = DEFAULTS[k]; });
     resetParticleForceProfiles();
@@ -564,6 +581,7 @@ async function buildPane() {
       }
     } catch (_) {}
     updateParticleForceRanges(true);
+    updateVisibility();
     if (typeof pane.refresh === 'function') {
       refreshingParticleForceControls = true;
       try {
@@ -672,6 +690,18 @@ async function buildPane() {
     applyParamsToNetwork(pn, PARAMS);
     updateVisibility();
   });
+  const bindCollisionSound = mainParticles.addBinding(PARAMS, 'collisionSound', { label: 'Collision Sound (S)' })
+    .on('change', () => {
+      if (!refreshingGravityWellControls) changeCollisionSound(PARAMS.collisionSound);
+    });
+  function changeCollisionSound(enabled) {
+    PARAMS.collisionSound = setCollisionSound(pn, enabled, () => {
+      PARAMS.collisionSound = false;
+      bindCollisionSound.refresh();
+      window.hotkeyManager.showToast('Collision audio unavailable');
+    });
+    bindCollisionSound.refresh();
+  }
   const bindParticleAttraction = mainParticles.addBinding(PARAMS, 'particleAttraction', { label: 'Particle Attraction' }).on('change', () => {
     if (refreshingParticleForceControls || refreshingGravityWellControls) return;
     refreshingParticleForceControls = true;
@@ -1031,6 +1061,8 @@ async function buildPane() {
 
   // Dependent visibility logic
   function updateVisibility() {
+    bindCollisionSound.disabled = !PARAMS.particleCollision;
+    if (!PARAMS.particleCollision && pn._collisionAudio) changeCollisionSound(false);
     // Gradient colors visible only when gradient effect is on
     bindGradient1.hidden = !PARAMS.gradientEffect;
     bindGradient2.hidden = !PARAMS.gradientEffect;
@@ -1429,6 +1461,7 @@ async function buildPane() {
     gravityWellParams: WELL_PARAMS,
     gravityWellPresetParams: PRESET_PARAMS,
     syncGravityWellControls,
+    changeCollisionSound,
     doResetPhysics,
     doReset,
     randomizeVisualParams,
@@ -1500,7 +1533,7 @@ function installVisibilityLifecycle(pn) {
     const shouldResume = pn._resumeOnVisible && pn._shouldAnimate();
     pn._resumeOnVisible = false;
     if (shouldResume && !pn._rafActive && pn._rafId == null) {
-      pn._lastUpdateTime = performance.now();
+      pn._resetSimulationClock(performance.now());
       pn._rafActive = true;
       pn._rafId = requestAnimationFrame(pn.update);
     }
@@ -1544,6 +1577,20 @@ function registerBootstrapHotkeys() {
   manager.register('v', (context, event) => handlePasteSelectionHotkey(pn, event), 'Paste Selection (Ctrl+V)', { preventDefault: false });
   manager.register('z', (context, event) => handleUndoSelectionHotkey(pn, event), 'Undo Paste or Deletion (Ctrl+Z)', { preventDefault: false });
   manager.register('a', (context, event) => handleSelectAllHotkey(pn, event), 'Select All (Ctrl+A) / Hold to Gather', { preventDefault: false });
+  manager.register('s', (context, event) => {
+    if (event.repeat || event.shiftKey) return;
+    if (!pn.options.particleCollision) {
+      manager.showToast('Enable Particle Collision in Controls first');
+      return;
+    }
+    const enable = !pn._collisionAudio;
+    if (activeUi) activeUi.changeCollisionSound(enable);
+    else context.params.collisionSound = setCollisionSound(pn, enable,
+      () => manager.showToast('Collision audio unavailable'));
+    if (!!pn._collisionAudio === enable) {
+      manager.showToast(enable ? 'Collision sound on' : 'Collision sound off');
+    }
+  }, 'Toggle Collision Sound');
   manager.register('p', () => {
     const monitor = pn.performanceMonitor;
     if (!monitor || !pn.options) return;

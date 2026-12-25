@@ -95,7 +95,11 @@
     
     // Ignore if typing in input/textarea/contenteditable
     const tagName = target.tagName;
-    if (tagName === 'INPUT' || tagName === 'SELECT' || event.isComposing) return true;
+    if (event.isComposing) return true;
+    // Allow S immediately after clicking a checkbox in Controls.
+    if (tagName === 'INPUT' && target.type === 'checkbox' &&
+        event.key.toLowerCase() === 's' && target.closest('#tp-container')) return false;
+    if (tagName === 'INPUT' || tagName === 'SELECT') return true;
     if (tagName === 'TEXTAREA') return true;
     if (target.isContentEditable) return true;
     

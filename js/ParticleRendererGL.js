@@ -69,6 +69,7 @@
     var gl = this.gl;
     this._cssWidth = this._cssHeight = null;
     this.lastFrameLines = this.lastFramePoints = 0;
+    this._lowLineFrames = 0;
     this.gravityWellRenderer = null;
     this.gravityWells = [];
     this.gravityWellReducedMotion = false;
@@ -101,7 +102,7 @@
     this.pointSizeBuffer = gl.createBuffer();
 
     // Dynamic buffers (reserve initial capacity)
-    this.maxLines = 2048; // grows as needed; will be re-estimated from last frame
+    this.maxLines = 2048;
     this.positions = new Float32Array(this.maxLines * 2 * 2); // 2 vertices * (x,y)
     this.colors = new Float32Array(this.maxLines * 2 * 4); // 2 vertices * (r,g,b,a)
     this.vertexCount = 0; // number of vertices in current frame
@@ -202,14 +203,14 @@
 
   ParticleRendererGL.prototype.beginFrame = function() {
     if (!this.gl) return;
-    // Pre-size based on last frame's line estimate
-    if (this.lastFrameLines && this.lastFrameLines > 0) {
-      var targetLines = Math.min(Math.max(this.lastFrameLines, 32), 262144);
-      if (targetLines > this.maxLines) {
-        this.maxLines = targetLines;
-        this.positions = new Float32Array(this.maxLines * 2 * 2);
-        this.colors = new Float32Array(this.maxLines * 2 * 4);
-      }
+    // Replace both arrays between frames. Never copy or discard a live frame.
+    if (this._lowLineFrames >= 30 && performance.now() - this._lowLineSince >= 3000) {
+      var capacity = 2048;
+      while (capacity < this._lowLinePeak * 1.25) capacity *= 2;
+      this.maxLines = capacity;
+      this.positions = new Float32Array(capacity * 4);
+      this.colors = new Float32Array(capacity * 8);
+      this._lowLineFrames = 0;
     }
     this.vertexCount = 0;
     this._gravityCompositionActive = false;
@@ -294,7 +295,18 @@
       gl.enableVertexAttribArray(this.a_color);
       gl.vertexAttribPointer(this.a_color, 4, gl.FLOAT, false, 0, 0);
       gl.drawArrays(gl.LINES, 0, this.vertexCount);
-      this.lastFrameLines = Math.floor(this.vertexCount / 2);
+    }
+
+    this.lastFrameLines = this.vertexCount / 2;
+    // Short dips (including a single empty frame) must not cause allocation churn.
+    if (this.maxLines >= 8192 && this.lastFrameLines <= this.maxLines / 4) {
+      if (!this._lowLineFrames++) {
+        this._lowLineSince = performance.now();
+        this._lowLinePeak = 0;
+      }
+      this._lowLinePeak = Math.max(this._lowLinePeak, this.lastFrameLines);
+    } else {
+      this._lowLineFrames = 0;
     }
 
     if (this.pointCount > 0) {

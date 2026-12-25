@@ -124,7 +124,9 @@ async function main() {
     });
     await page.mouse.click(800, 500);
     await page.keyboard.up('Control');
-    await page.waitForTimeout(80);
+    await page.waitForFunction(() =>
+      window.particleInstance._gravityWellOverlayLayout?.selectionMarkers?.length === 2,
+      null, { timeout: 3000 });
     const selectedWellMarkers = await page.evaluate(() => {
       const pn = window.particleInstance;
       const layout = pn._gravityWellOverlayLayout;

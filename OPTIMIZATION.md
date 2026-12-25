@@ -31,6 +31,9 @@ This file is the permanent optimization record. Every optimization must be isola
 | 19 | Adaptive line detail | **COMPLETE** | Five-trial sparse/dense/10k A/B, visual captures, and adaptive regression suite below | Keep; Full remains generous at healthy FPS |
 | 20 | A-key gather line suppression | **COMPLETE** | Nine-trial 185/5k/10k A/B plus focused render, input, cleanup, and physics coverage below | Keep; pair forces and collisions remain authoritative |
 | 21 | Desktop burst and Trails | **COMPLETE** | Three-trial opening measurements, visual checks and focused steady-state repeats below | Keep with documented high-count limitation |
+| 22 | Adaptive neighbor traversal | **COMPLETE** | Three trials per scene against e2aa019 | Keep with fewer adaptive lines in dense scenes |
+| 23 | Line buffer reclamation | **COMPLETE** | Three high-water trials against item 22 | Keep after sustained low use |
+| 24 | Refresh-independent physics | **COMPLETE** | Three controlled clock trials against item 23 | Keep with capped catch-up |
 
 Progress protocol:
 
@@ -1032,3 +1035,57 @@ The first implementation let out-of-range pairs reach velocity validation after 
 | cyclingGradient | 10000 | 5.02 | 4.73 | 4.75 | 4.54 |
 
 **Keep with a known limitation.** Both 5,000-particle profiles and static 10,000 improved in the follow-up. Cycling gradients at 10,000 measured 4.73 versus 5.02 FPS. The startup savings do not solve the cost of drawing millions of segments per frame. The full matrix preceded the range correction. The final targeted runs passed the same count, WebGL, error and restoration checks.
+
+## 2026-12-24 · Dense scenes, buffer recovery and elapsed motion
+
+The baseline was `e2aa019`. Each focused comparison added one change to the preceding version. Run `rtk node scripts/benchmark-simulation.js <mode> <before-url> <after-url> 3` against two locally served checkouts. Each mode alternates order across three seeded trials in headless Edge 159 on Windows with an RTX 5080, a 1280 × 720 viewport and DPR 1. Values below are medians across trials. Audio stayed off. These measurements describe this browser and hardware.
+
+### 22. Adaptive neighbor traversal
+
+`neighbors` uses the normal animation loop with adaptive detail on and automatic switching off, five warm-up frames and at least 1.1 seconds of sampling. The update measurement covers JavaScript work and WebGL command submission. It excludes asynchronous GPU completion. Frame delivery leveled off near 30 FPS in this environment.
+
+| Particles | FPS before → after | Median update ms before → after | Pairs visited before → after | Lines drawn before → after |
+| ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 30.35 → 30.35 | 1.9 → 1.9 | 57,367 → 57,367 | 4,147 → 4,147 |
+| 5,000 | 25.34 → 30.33 | 38.0 → 14.0 | 1,460,225 → 178,140 | 70,802 → 56,469 |
+| 10,000 | 7.91 → 30.34 | 122.0 → 15.8 | 5,835,004 → 180,832 | 91,242 → 60,151 |
+
+Pair and line counts describe the final frame. Dense adaptive scenes group particle IDs within each cell and cap visual checks per particle. The automatic controller can engage on the first heavy frame. The cost is fewer visible lines. A manual override retains full detail. Collisions, attraction and repulsion still visit their complete neighborhoods and can dominate large scenes.
+
+### 23. Reclaim oversized line arrays
+
+`memory` deliberately disables adaptive and automatic detail, draws 10,000 particles at full detail and drops to 1,000 for 4.6 seconds. Both versions allocated 192 MiB for positions and colors at peak. Retained array capacity changed from **192 MiB to 1.5 MiB** with replacement at 3.02 seconds. This measures referenced JavaScript typed arrays. Garbage collection timing, process memory and GPU allocations are outside this measurement. Keeping a minimum of 30 lightly loaded frames, three seconds and 25% headroom avoids reallocating for brief dips.
+
+### 24. Fixed simulation ticks
+
+`motion` supplies 30, 60, 120 and 144 evenly spaced timestamps over one second to a particle moving one pixel per tick. It reads the live position arrays and WebGL point buffer. These are simulated refresh rates. The objective is speed consistency across displays.
+
+| Simulated Hz | Distance before → after (px) | Steady draw increment after (px) |
+| ---: | ---: | ---: |
+| 30 | 30 → 60 | 2 |
+| 60 | 60 → 60 | 1 |
+| 120 | 120 → 60 | 0.5 |
+| 144 | 144 → 60 | 0.417 |
+
+Physics advances at 60 Hz, with up to six steps per frame to bound catch-up after a stall. Drawing interpolates between the last two states, adding up to a tick of visual latency. Manual `update()` calls still advance one tick. Display interpolation skips wraps and direct manipulation. The clock resets on resume.
+
+### Combined regression benchmark
+
+The repository's quick 12-run diagnostic passed. Its full benchmark compared the baseline with the combined changes using default line control, two color profiles, five counts, three alternating trials and two builds. The table reports medians of each trial's average and minimum instantaneous FPS as computed by the existing harness. Its timing and scenes differ from the focused test above.
+
+| Profile | Count | Avg before | Avg after | Min before | Min after |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| static | 1500 | 32.00 | 32.00 | 30.77 | 30.49 |
+| static | 3000 | 31.99 | 32.02 | 28.65 | 29.76 |
+| static | 5000 | 27.02 | 32.01 | 23.92 | 28.90 |
+| static | 10000 | 6.44 | 32.13 | 6.45 | 25.25 |
+| static | 15000 | 2.52 | 32.01 | 2.85 | 27.86 |
+| cyclingGradient | 1500 | 31.99 | 31.98 | 31.06 | 30.67 |
+| cyclingGradient | 3000 | 31.99 | 31.53 | 29.41 | 27.32 |
+| cyclingGradient | 5000 | 21.06 | 32.18 | 18.18 | 26.95 |
+| cyclingGradient | 10000 | 6.87 | 32.04 | 6.70 | 26.60 |
+| cyclingGradient | 15000 | 2.75 | 32.02 | 2.24 | 28.49 |
+
+All 60 samples retained their requested particle counts, active animation and healthy WebGL. The smoke test restored all 1,000 particles and settings. There were no browser errors. At 1,500 to 3,000 particles, average FPS was nearly flat or slightly lower, with the largest dip in the cycling 3,000 scene (31.99 to 31.53 FPS). Gains were clear at 5,000 and up. Keep the changes for the high-count improvement, lower retained capacity and consistent motion.
+
+The focused simulation checks compare forces and collision responses with visual limits on and off, check manual overrides, and cover wrapping, interpolation, stalled frames and cleanup. The sound test routes real Web Audio through a muted analyser, checks one note for 100 rapid impacts, and verifies that separating particles produce none. Disabling collisions, resetting physics and destroying the scene close the audio context.

@@ -73,6 +73,8 @@
     ParticleNetwork.prototype.destroy = function () {
       if (this._destroyed) return;
       this._destroyed = true;
+      if (this._collisionAudio) this._collisionAudio.close();
+      this._collisionAudio = null;
 
       if (this._rafId != null) cancelAnimationFrame(this._rafId);
       this._rafId = null;
@@ -196,6 +198,10 @@
       this._gravityWellRadiusLabel = null;
       this._gravityWellStrengthLabel = null;
       this._gravityWellStrengthLabelTimer = null;
+      this._prevX = null;
+      this._prevY = null;
+      this._neighborHeads = null;
+      this._neighborNext = null;
       this._lineDetailLinkCounts = null;
       this._lineDetailParticleTiles = null;
       this._lineDetailCoverage = null;
