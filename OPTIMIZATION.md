@@ -1114,3 +1114,81 @@ Run `rtk node scripts/benchmark-release.js all results.json BEFORE AFTER` agains
 **Individual checks.** The first collision-only trial set measured 24.0 → 6.4 ms at 10,000 and 0.5 → 0.5 ms at 1,000. The fine grid preserves the old cell traversal order and rechecks nearby centers after impacts. The smaller force grid measured 44.1 → 1.8 ms for 1 px repulsion in isolation. GL clipping and location caching measured 0.8 → 0.6 ms at 32 wells in isolation. A single well remained at 0.3 ms. The startup comparison measured local file bodies, with identical local gzip settings. First Controls timings include the old public CDN request and vary by network. The final asset-only run followed the CSS alpha and Shift+B guard fixes.
 
 **Verification.** The before/after test matched 54 physics states and impact peaks plus 18 output and lens textures at three pixel ratios. The standard quick and full benchmarks passed. All 60 counts, WebGL contexts and animation loops were healthy, with no browser errors. Average FPS stayed within 0.6% at approximately 32 FPS with forces and collisions off. The static 15k median minimum dropped from 27.93 to 26.04 FPS. The final quick repeat was also healthy. See the report for each profile and count. Retain full-detail fallbacks for small scenes and crowded contact bins.
+
+## 2026-12-24 · Frame delivery, collision search and line defaults
+
+The [interactive report](https://www.hamzae.com/docs/performance-2026-12-24.html) opens with the cost of full detail. Select a scene size, then see [the optimization comparison](https://www.hamzae.com/docs/performance-2026-12-24.html#compare). The [measurement file](docs/performance-2026-12-24.json) includes the individual trials under `frameTrials`, the default comparison under `defaultComparison` and the follow-up under `denseFollowUp`.
+
+### 29–33. Five isolated comparisons
+
+The baseline was `c6db799`. Each step compares minified builds immediately before and after the change. Results are medians of run medians for alternating pairs in headless Edge 159 on Windows with an RTX 5080 at 1280 × 720, DPR 1. Seeds matched within pairs. Each run of the timing tests discards six warm-ups. Individual timings and live animation use different workloads. Percentages are calculated separately.
+
+| Step | Work | Before | After | Change |
+| --- | --- | ---: | ---: | ---: |
+| 29 | One collision tick, 15k | 17.3 ms | 5.8 ms | −66.5% |
+| 30 | Six motion ticks without pair forces, 15k | 2.725 ms | 1.9 ms | −30.3% |
+| 31 | Static full-detail frame, 3k | 16.6 ms | 12.7 ms | −23.5% |
+| 31 | Cycling gradient frame, 3k | 15.0 ms | 12.4 ms | −17.3% |
+| 32 | Trails frame, 15k | 2.4 ms | 1.9 ms | −20.8% |
+| 33 | Simulated 120/144 Hz dropping to 60 FPS | Full | Balanced | Returns to Full on recovery |
+
+1. **Contacts.** The first experiment narrowed the set of bins. The final version also skips unreachable neighboring cell owners. Conservative bounds expand on impact. Searches preserve pair order, include the edges and recheck after a bounce. At 10k the isolated pass took 10.0 → 3.9 ms.
+2. **Motion.** The first attempt skipped intermediate copies but slowed the single-tick case. Folding the last snapshot into interpolation also improved one tick (0.525 → 0.4 ms) and two (0.95 → 0.775 ms). Forces and collisions still run on every tick. The seven-pair test batches four advances for timer precision.
+3. **Color transfers.** An initial packing experiment reduced bytes but slowed gradients. The final path sends frame colors once and uses a color index and full precision opacity per vertex. The median static upload including points fell from 9,612,096 to 6,436,064 bytes. Distance colors, jitter and active hole tints retain independent RGBA. The color tests measure updates including submission, excluding asynchronous GPU completion.
+4. **Trails.** Animated frames skip the visual grid. Physics can still construct its own. Canvas style is shared across the pass but each dot still blends separately. Manual updates keep the inspection grid.
+5. **Automatic detail.** Two sustained half-second windows above 85 Hz inform the first reduction under load, up to a 144 Hz target. A normal 60 Hz scene stayed at Full. Three paired timestamp replays tested the policy. These are simulated rates. The controller learns observed callback cadence and does not read the physical monitor frequency.
+
+### Before and after with automatic detail enabled
+
+The paired comparison used `c6db799` and `7536c31`. Each workload used 2.6 seconds of warm-up and a 2.4-second sample in each of three alternating pairs. Sound, pointer interactions, forces and wells were off. The blank tab delivered 278–280 animation callbacks per second, unlike the earlier runs near 32. Compare only the two builds in each pair. The measurements describe this browser session and include adaptive changes in line count.
+
+| Scene | Average FPS before → after | 95th percentile callback gap | Median update |
+| --- | ---: | ---: | ---: |
+| 1,000 | 280 → 280 | 3.7 → 3.7 ms | 1.6 → 1.4 ms |
+| 15,000 | 86.51 → 88.31 | 14.3 → 14.3 ms | 11.3 → 10.7 ms |
+| 15,000 with collisions | 36.20 → 68.44 | 35.8 → 17.9 ms | 29.7 → 14.6 ms |
+
+At 15k with collisions the median line count also rose from 12,458 to 36,778. A separate quick diagnostic showed a static 15k dip from 82.81 to 71.03 FPS. Five follow-up pairs measured 81.46 → 84.91 average FPS for static colors and 81.23 → 83.24 for cycling gradients. Static minimum FPS fell from 55.87 to 45.05 while cycling minimum rose from 42.92 to 48.08. The average regression did not repeat. The minimum remains variable.
+
+### Full detail and controls
+
+`365b174` defaults both **Adaptive Line Detail** and **Auto Line Detail** to off, including on touchscreens. After the opening burst, large scenes can draw millions of connections. Under **Controls → Main → Lines**, Auto opts into automatic detail. Enable **Advanced Settings** to reveal the manual Adaptive switch. Changing it switches Auto off. The speed shortcuts follow the Speed slider in 0.10 steps from 0 to 2.
+
+The initial results below are archived under `preBatchComparison`. The same optimizations are present in both builds. This comparison changes the starting line mode from Auto (`7536c31`) to full detail (`365b174`). Three pairs used evenly seeded particles and a 120 px line radius. The blank reference was 280 FPS. Only the last row enables collisions.
+
+| Scene | Full detail FPS | Auto FPS | Full lines | Auto lines |
+| --- | ---: | ---: | ---: | ---: |
+| 1,000 | 279.99 | 272.08 | 21,981 | 21,978 |
+| 5,000 | 27.34 | 73.66 | 547,138 | 56,587 |
+| 15,000 | 2.86 | 89.58 | 4,951,924 | 36,530 |
+| 15,000 with collisions | 2.61 | 65.81 | 4,950,311 | 36,774 |
+
+### 34. Limit memory for dense frames
+
+At 20,000 particles on a small viewport, full detail exhausted the browser’s line buffer allocation. Build `2f851ce` keeps up to 262,144 lines in its reusable arrays (12 MiB). It draws the batch, reuses the space and keeps the same blending order. It retains the total line count across batches. The 20,000-particle mobile test now completes. The equivalence test forces 512-line batches to cover multiple draws for both vertex formats.
+
+The report uses this new comparison of `2f851ce` with the same Auto build (`7536c31`). The three pairs in this session used the same scene parameters as above. Both modes ran slower at high counts in this session, including the unchanged Auto build. Compare the modes within a session. The test does not isolate the cost of batching.
+
+| Scene | Full detail FPS | Auto FPS | Full lines | Auto lines |
+| --- | ---: | ---: | ---: | ---: |
+| 1,000 | 279.99 | 276.24 | 21,980 | 21,984 |
+| 5,000 | 22.55 | 66.23 | 547,029 | 56,594 |
+| 15,000 | 2.28 | 81.37 | 4,954,471 | 36,530 |
+| 15,000 with collisions | 2.06 | 50.27 | 4,951,599 | 36,765 |
+
+The subsequent Controls change uses a resize observer to reserve space only while the performance overlay is visible. It avoids measuring the panel on every frame. Hiding advanced controls leaves the simulation settings intact.
+
+### Reproduction
+
+Serve the committed static files of the indicated revisions at two local URLs. The development server substitutes readable sources. Use the new checkout's scripts. `live` forces the same Auto setting for both builds. `defaults` reads each build's automatic setting. Other modes are `contacts`, `motion`, `colors`, `trails` and `cadence`. Use five pairs for contacts, colors and Trails and seven for motion. The short single-purpose runs isolate individual changes. The raw paired runs and the combined build comparison are preserved separately.
+
+```text
+rtk node scripts/benchmark-frames.js all combined.json BEFORE AFTER 3
+rtk node scripts/benchmark-frames.js defaults defaults.json AUTO_BUILD FULL_BUILD 3
+rtk node scripts/test-release-equivalence.js BEFORE AFTER
+rtk node scripts/test-simulation.js AFTER
+rtk node scripts/test-speed-hotkeys.js AFTER
+rtk node scripts/test-controls-layout.js AFTER
+```
+
+The equivalence check covers 54 seeded physics snapshots and impact peaks, plus 42 rendered buffers at 1×, 1.5× and 2×. Repeating a multisampled draw on the same build sometimes changed a few channel values. The test uses a single-sample RGBA target to compare line pixels, Canvas 2D for Trails and the original targets for gravity lenses.
