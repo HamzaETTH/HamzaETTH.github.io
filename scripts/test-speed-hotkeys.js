@@ -57,6 +57,7 @@ const assert = require('node:assert/strict');
     assert.deepEqual(await modes(), [false, true]);
     await page.evaluate(() => window.particleInstance._adaptiveLineDetailController.observePairWork(900000));
     assert.deepEqual(await modes(), [true, true]);
+    await toggle(box('Advanced Settings'));
     await toggle(adaptive);
     assert.deepEqual(await modes(), [false, false]);
     assert.equal(await auto.isChecked(), false);

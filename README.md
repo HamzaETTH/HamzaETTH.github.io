@@ -34,7 +34,8 @@ Run `rtk node scripts/test-simulation.js <url>` for physics and line limits. Use
 - **M key**: Cycle through color differentiation methods
 - **P key**: Toggle performance overlay
 - **+** and **-** change particle speed by 0.10 between 0 and 2, including the number pad. On keyboards with a shared equals key, press **Shift + =** for plus. Use the Speed slider for finer adjustments. Browser zoom shortcuts keep working.
-- **Controls → Main → Lines** starts with **Adaptive Line Detail** and **Auto Line Detail** off on both desktop and mobile. Choose Adaptive to limit detail yourself or Auto to let the engine respond to dense scenes and frame rate. Turning Adaptive on or off manually turns Auto off.
+- **Controls → Main → Lines** starts with full detail on desktop and mobile. **Auto Line Detail** lets the engine adjust to dense scenes. Turn on **Advanced Settings** for the manual **Adaptive Line Detail** switch. Changing that switch turns Auto off.
+- **Advanced Settings** also shows detailed color and line controls, particle forces, global well physics, cursor capture and the Advanced tab. Hiding the controls preserves their values. Speed stays on Main. The panel moves below the performance readout when you press **P**.
 - **S** toggles collision sound after you enable **Controls → Main → Particles → Particle Collision**. You can also use **Collision Sound (S)** in the same panel. Sound starts off and switches off when you disable collisions or reset physics.
 - **UI Panel**: Access detailed configuration options
 - **Controls → Wells → Browse Presets**: Search 60 well arrangements, including wide scattered fields and distributed traps; apply with Undo, then adjust spacing, rotation, and strength. See the [preset library guide](docs/gravity-well-presets.md).

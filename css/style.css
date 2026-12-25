@@ -898,7 +898,7 @@ section, main {
 }
 
 .particle-controls-body {
-  max-height: calc(100dvh - 48px - env(safe-area-inset-top));
+  max-height: calc(100dvh - 24px - var(--pn-launcher-height, 24px) - env(safe-area-inset-top) - env(safe-area-inset-bottom) - var(--pn-overlay-space, 0px));
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
@@ -1159,7 +1159,7 @@ h1 {
 
 #tp-container {
   position: fixed;
-  top: calc(12px + env(safe-area-inset-top));
+  top: calc(12px + env(safe-area-inset-top) + var(--pn-overlay-space, 0px));
   left: calc(12px + env(safe-area-inset-left));
   right: auto;
   z-index: 2000;
@@ -1208,7 +1208,7 @@ h1 {
 
 @media (hover: none) and (pointer: coarse) {
   #tp-container {
-    top: calc(12px + env(safe-area-inset-top));
+    --pn-launcher-height: 44px;
   }
 
   #tp-container .physics-reset-button,

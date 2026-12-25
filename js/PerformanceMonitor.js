@@ -52,6 +52,17 @@
       this.performanceDiv.classList.remove('visible');
     }
 
+    // Measure only on size changes (the optional memory line and text size
+    // affect the height). The launcher and the open pane share this offset.
+    if (this._isActive && typeof ResizeObserver === 'function') {
+      this._overlayObserver = new ResizeObserver(([entry]) => {
+        if (!entry || this._destroyed) return;
+        const height = entry.borderBoxSize?.[0]?.blockSize ?? overlay.offsetHeight;
+        document.body.style.setProperty('--pn-overlay-space', height ? Math.ceil(height) + 6 + 'px' : '0px');
+      });
+      this._overlayObserver.observe(overlay);
+    }
+
     // Initialize tracking variables
     const now = performance.now();
     this._prevTime = now;
@@ -185,6 +196,9 @@
     this._destroyed = true;
     this.stop();
     if (window.__PN_ACTIVE_MONITOR__ === this) {
+      this._overlayObserver?.disconnect();
+      this._overlayObserver = null;
+      document.body.style.removeProperty('--pn-overlay-space');
       window.__PN_ACTIVE_MONITOR__ = null;
       if (this.performanceDiv && this.performanceDiv.parentNode) {
         this.performanceDiv.parentNode.removeChild(this.performanceDiv);

@@ -623,6 +623,12 @@ async function buildPane() {
   pane.addBinding(PARAMS, 'performanceOverlay', { label: 'Performance Overlay' })
     .on('change', () => applyParamsToNetwork(pn, PARAMS));
 
+  // Changing what is shown must never change the simulation settings.
+  const view = { advanced: false };
+  const advancedSwitch = pane.addBinding(view, 'advanced', { label: 'Advanced Settings' })
+    .on('change', () => updateVisibility());
+  advancedSwitch.element.title = 'Show detailed line effects, particle forces, well physics and interaction settings.';
+
   // Tabs to compact the UI
   const tabs = pane.addTab({ pages: [
     { title: 'Main' },
@@ -656,9 +662,9 @@ async function buildPane() {
   if (adaptiveLineDetailController) {
     adaptiveLineDetailController.attachParams(PARAMS, bindAdaptiveLineDetail);
   }
-  mainLines.addBinding(PARAMS, 'cellularLineClusters', { label: 'Grid Effect' })
+  const bindGridEffect = mainLines.addBinding(PARAMS, 'cellularLineClusters', { label: 'Grid Effect' })
     .on('change', () => applyParamsToNetwork(pn, PARAMS));
-  mainLines.addBinding(PARAMS, 'blackHoleLineColor', { label: 'Black Hole Line Color' })
+  const bindHoleTint = mainLines.addBinding(PARAMS, 'blackHoleLineColor', { label: 'Black Hole Line Color' })
     .on('change', () => applyParamsToNetwork(pn, PARAMS));
   const bindUseDistance = mainLines.addBinding(PARAMS, 'useDistanceEffect', { label: 'Distance Color Effect' }).on('change', () => {
     if (PARAMS.useDistanceEffect) {
@@ -707,7 +713,7 @@ async function buildPane() {
   // Effects (combined)
   const mainEffects = main.addFolder({ title: 'Effects', expanded: true });
   mainEffects.addBinding(PARAMS, 'trails', { label: 'Trails (Hide Lines)' }).on('change', () => applyParamsToNetwork(pn, PARAMS));
-  mainEffects.addBinding(PARAMS, 'trailFade', { min: 0.01, max: 0.3, step: 0.01, label: 'Trail Fade' }).on('change', () => applyParamsToNetwork(pn, PARAMS));
+  const bindTrailFade = mainEffects.addBinding(PARAMS, 'trailFade', { min: 0.01, max: 0.3, step: 0.01, label: 'Trail Fade' }).on('change', () => applyParamsToNetwork(pn, PARAMS));
   const bindLineJitter = mainEffects.addBinding(PARAMS, 'lineJitter', { label: 'Electric Lines' }).on('change', () => { applyParamsToNetwork(pn, PARAMS); updateVisibility(); });
   const bindJitterSegments = mainEffects.addBinding(PARAMS, 'lineJitterSegments', { min: 6, max: 24, step: 1, label: 'Jitter Segments' }).on('change', () => applyParamsToNetwork(pn, PARAMS));
   const bindJitterAmplitude = mainEffects.addBinding(PARAMS, 'lineJitterAmplitude', { min: 0.0, max: 0.5, step: 0.01, label: 'Jitter Amplitude' }).on('change', () => applyParamsToNetwork(pn, PARAMS));
@@ -1050,7 +1056,7 @@ async function buildPane() {
 
   // Motion
   const motionMain = adv.addFolder({ title: 'Motion', expanded: true });
-  const bindSpeed = motionMain.addBinding(PARAMS, 'speed', { min: 0, max: 2, step: 0.01, label: 'Speed' }).on('change', applyGravityMotionParams);
+  const bindSpeed = main.addBinding(PARAMS, 'speed', { index: 0, min: 0, max: 2, step: 0.01, label: 'Speed' }).on('change', applyGravityMotionParams);
   const bindBoundaryMode = motionMain.addBinding(PARAMS, 'boundaryMode', { label: 'Boundary Mode', options: { bounce: 'bounce', wrap: 'wrap', none: 'none' }}).on('change', applyGravityMotionParams);
   const bindCurvedDrift = motionMain.addBinding(PARAMS, 'curvedDrift', { label: 'Curved Drift' }).on('change', () => { applyGravityMotionParams(); updateVisibility(); });
   const bindCurvedCurv = motionMain.addBinding(PARAMS, 'curvedDriftCurvature', { min: 1, max: 100, step: 1, label: 'Curve Intensity' }).on('change', applyGravityMotionParams);
@@ -1094,8 +1100,18 @@ async function buildPane() {
     }
   };
 
+  // Tweakpane hides the page and its tab button separately.
+  const advancedTab = tabs.element.querySelectorAll('.tp-tbiv')[2];
+  const advancedOnly = [bindAdaptiveLineDetail, bindGridEffect, bindHoleTint, bindUseDistance, bindColorMethod,
+    bindTrailFade, bindParticleRepulsion, bindParticleAttraction, globalWellsFolder, captureFolder];
+
   // Dependent visibility logic
   function updateVisibility() {
+    const advanced = view.advanced;
+    if (!advanced && adv.selected) main.selected = true;
+    if (advancedTab) advancedTab.style.display = advanced ? '' : 'none';
+    adv.hidden = !advanced;
+    for (const control of advancedOnly) control.hidden = !advanced;
     bindCollisionSound.disabled = !PARAMS.particleCollision;
     if (!PARAMS.particleCollision && pn._collisionAudio) changeCollisionSound(false);
     // Gradient colors visible only when gradient effect is on
@@ -1103,28 +1119,28 @@ async function buildPane() {
     bindGradient2.hidden = !PARAMS.gradientEffect;
     // Show line cycling speed only when cycling is enabled
     const lineCycleOn = !!PARAMS.lineColorCycling;
-    bindLineCyclingSpeed.hidden = !lineCycleOn;
+    bindLineCyclingSpeed.hidden = !advanced || !lineCycleOn;
     // Mutual exclusion handled by on-change; keep both toggles enabled
     // Show particle cycling speed only when particle cycling is enabled
     const particleCycleOn = !!PARAMS.particleColorCycling;
-    bindParticleCyclingSpeed.hidden = !particleCycleOn;
+    bindParticleCyclingSpeed.hidden = !advanced || !particleCycleOn;
     // Show inter-particle interaction controls
     const particleRepulsionOn = !!PARAMS.particleRepulsion;
     const particleAttractionOn = !!PARAMS.particleAttraction;
-    bindParticleInteractionDistance.hidden = !(particleRepulsionOn || particleAttractionOn);
-    bindParticleRepulsionForce.hidden = !particleRepulsionOn;
-    bindParticleAttractionForce.hidden = !particleAttractionOn;
+    bindParticleInteractionDistance.hidden = !advanced || !(particleRepulsionOn || particleAttractionOn);
+    bindParticleRepulsionForce.hidden = !advanced || !particleRepulsionOn;
+    bindParticleAttractionForce.hidden = !advanced || !particleAttractionOn;
     // Distance Effect children
     const distOn = !!PARAMS.useDistanceEffect;
-    bindMaxColorDist.hidden = !distOn;
-    bindStartColor.hidden = !distOn;
-    bindEndColor.hidden = !distOn;
-    bindRandDistColors.hidden = !distOn;
-    bindDistCycleSpeed.hidden = !distOn;
+    bindMaxColorDist.hidden = !advanced || !distOn;
+    bindStartColor.hidden = !advanced || !distOn;
+    bindEndColor.hidden = !advanced || !distOn;
+    bindRandDistColors.hidden = !advanced || !distOn;
+    bindDistCycleSpeed.hidden = !advanced || !distOn;
     // Electric lines advanced controls
     const jitterOn = !!PARAMS.lineJitter;
-    bindJitterSegments.hidden = !jitterOn;
-    bindJitterAmplitude.hidden = !jitterOn;
+    bindJitterSegments.hidden = !advanced || !jitterOn;
+    bindJitterAmplitude.hidden = !advanced || !jitterOn;
     // Curved drift controls hidden when off (keep Attraction Radius visible)
     const curvedOn = !!PARAMS.curvedDrift;
     bindCurvedCurv.hidden = !curvedOn;
