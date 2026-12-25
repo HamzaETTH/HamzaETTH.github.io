@@ -12,11 +12,135 @@ table{width:100%;border-collapse:collapse;text-align:right;font-size:14px}td,th{
 @media(max-width:750px){nav{position:static;gap:12px;font-size:13px}main{width:100%}section{padding:20px 15px;margin:10px 0}h1,h2{font-size:32px}.cards div{padding:10px;font-size:12px}.cards b{font-size:24px}.cards small{font-size:10px}header,footer{font-size:10px}.row{flex-wrap:wrap}.bars{grid-template-columns:1fr 110px 66px;gap:5px;font-size:13px}.lane{grid-column:1/4;grid-row:2}.scroll{overflow:auto;}table{font-size:12px;min-width:510px}.hist{min-width:715px}.cols{grid-template-columns:1fr}.historyplot{min-width:640px}.lead{font-size:15px}}
 @page{size:A4;margin:0}
 @media print{*{print-color-adjust:exact;-webkit-print-color-adjust:exact}body{background:white;font-size:12px}main{max-width:none}nav,.filters{display:none}section{box-shadow:none;break-after:page;margin:0;padding:11mm 12mm 14mm;width:210mm;min-height:296mm}section:last-child{break-after:auto}footer{position:absolute;bottom:8mm;left:12mm;right:12mm;margin:0}h1{font-size:37px}h2{font-size:30px}h3{font-size:16px;margin:15px 0 5px}.lead{font-size:14px}.cards div{padding:14px;font-size:12px}.cards b{font-size:31px}.note,.key,small,header,footer{font-size:11px}table,.hist td:nth-child(3),td a{font-size:11.5px}th{font-size:10px}td,th,.hist td,.hist th{padding:6px 4px}.bars{padding:8px 0;grid-template-columns:130px 1fr 95px 66px}.callout{margin-top:13px}.historyplot{max-height:206px}.hist tr{break-inside:avoid}a{text-decoration:none}}
+
+/* The two releases use the same zero-based FPS scale. */
+.modeRow{margin:22px 0 9px;flex-wrap:wrap}
+.modeRow h3{margin:0}
+.printMode{display:none}
+#render h1{margin-top:10px}
+.motion{color:#fff;background:#10363f;padding:16px 22px;border-radius:8px}
+.motion .row{margin-bottom:14px;font-size:17px}
+.motion p{color:#c7dbdc;font-size:13px;margin-top:13px}
+.motion button{color:white;border-color:#88b4b5}
+.motion button:hover{background:#1b5158}
+.motionRow{display:grid;grid-template-columns:56px 90px 1fr;align-items:center;gap:9px;color:#bfced6}
+.motionRow+.motionRow{margin-top:10px;color:#83efce}
+.motionRow strong{font-size:19px;color:inherit}
+.track{display:flex;position:relative;margin:0 8px}
+.track i{flex:1;min-width:0}
+.motionRow:first-child .track i:before{width:5px}
+.track i:before,.track em{content:"";display:block;width:clamp(2px,.52vw,5px);aspect-ratio:1;border-radius:50%;background:currentColor;transform:translateX(-50%)}
+.track em{position:absolute;left:0;top:50%;width:13px;background:white;box-shadow:0 0 10px currentColor;transform:translate(-50%,-50%);opacity:0}
+.fpsGraph{--name:92px;--factor:80px;margin-top:12px}
+.fpsGraph .key{font-size:13px;flex-wrap:wrap;gap:6px 17px}
+.fpsGraph .key span:first-child:before,.plotLine i{background:#718b9c}
+.plotRow{display:grid;grid-template-columns:var(--name) 1fr var(--factor);align-items:center;border-bottom:1px solid #e1e9e8}
+.plotRow:last-child{background:#f0f8f5;border-bottom:0}
+.plotRow>b,.plotHead>span:first-child{padding-left:9px}
+.plotRow>strong,.plotHead>span:last-child{text-align:right;padding-right:9px}
+.plotRow>strong{font-size:17px}
+.plotRow>strong.muted{font-size:13px}
+.plotHead{font-size:12px;font-weight:600;color:var(--muted);padding:0 0 5px}
+.plotHead div,.plotPair{margin-right:36px}
+.plotHead div{display:flex;justify-content:space-between}
+.plotHead i{width:0;display:flex;justify-content:center;font-style:normal}
+.plotPair{background:linear-gradient(to right,#d4dfdd 1px,transparent 1px) 0 0 / 25% 100%;border-right:1px solid var(--line);padding:10px 0}
+.plotLine{display:flex;align-items:center;gap:5px;line-height:1;font-size:13px;font-weight:600;color:#435f71;white-space:nowrap}
+.plotLine i{display:block;flex:none;height:13px;width:var(--width);border-radius:0 3px 3px 0}
+.plotLine+.plotLine{margin-top:5px;color:var(--green)}
+.plotLine+.plotLine i{background:var(--green)}
+#latestPlot .plotPair{padding:7px 0}
+#latestPlot .plotLine i{height:10px}
+#latestPlot .plotLine+.plotLine{margin-top:2px}
+details{margin-top:14px}
+summary{cursor:pointer;font-weight:600;color:var(--green)}
+details[open] summary{margin-bottom:10px}
+@media screen and (max-width:750px){
+  .modeRow{margin:18px 0 13px}
+  .motion{padding:14px}
+  .motion .row{font-size:15px;gap:8px}
+  .motion p{font-size:12px}
+  .motionRow{grid-template-columns:46px 70px 1fr;gap:3px;font-size:13px}
+  .motionRow strong{font-size:15px}
+  .fpsGraph{--name:64px;--factor:54px;font-size:13px}
+  .plotRow>b,.plotHead>span:first-child{padding-left:2px}
+  .plotRow>strong,.plotHead>span:last-child{padding-right:3px}
+  .plotRow>strong{font-size:14px}
+  .plotHead div,.plotPair{margin-right:22px}
+  .plotLine,.plotRow>strong.muted,.plotHead{font-size:11px}
+  .plotLine{gap:3px}
+  .fpsGraph .key{font-size:12px}
+  .modeRow button,.motion button{padding:6px 9px}
+}
+@media screen and (max-width:480px){
+  .motionRow{grid-template-columns:auto auto;justify-content:space-between;gap:9px}
+  .motionRow+.motionRow{margin-top:18px}
+  .track{grid-column:1/-1}
+  .motion p{margin-top:20px}
+  footer{flex-wrap:wrap;gap:3px 10px}
+}
+@media print{
+  details,#play,.track em{display:none}
+  .printMode{display:inline;color:var(--muted)}
+  .motion .row{margin:4px 0 17px}
+  .motion p{font-size:12px}
+  .motion a.printMode{color:#83efce;font-size:12px;text-decoration:underline}
+  .plotPair{padding:13px 0}
+  #latestPlot .plotPair{padding:5px 0}
+  .plotLine{font-size:12px}
+  .modeRow{margin-top:17px}
+}
 </style></head><body>
-<nav aria-label="Report"><a href="#results">Results</a><a href="#render">Frame rate</a><a href="#load">Loading</a><a href="#history">Git history</a><a href="#method">Method</a><button onclick="print()">Print / PDF</button></nav>
+<nav aria-label="Report"><a href="#render">Frame rate</a><a href="#latest">Latest release</a><a href="#results">Physics</a><a href="#load">Loading</a><a href="#history">Git history</a><a href="#method">Method</a><button onclick="print()">Print / PDF</button></nav>
 <main>
-<section id="results" data-title="01 / Release results">
-<h1>Faster physics for dense scenes</h1>
+<section id="render" data-title="01 / Frame rate">
+<div class="row modeRow">
+  <span class="cap">Earlier release · 15,000 particles</span>
+  <div class="filters" id="renderMode" role="group" aria-label="Color mode for adaptive lines"></div>
+  <span class="printMode">Static colors</span>
+</div>
+<h1 aria-live="polite"><span id="gain" class="good"></span> the frame rate</h1>
+<p class="lead">The site keeps every particle moving. When the screen gets crowded, it draws fewer lines between them. That leaves time to show more frames each second.</p>
+<div class="motion">
+  <div class="row">
+    <b>Two seconds of motion</b>
+    <button type="button" id="play">Play comparison</button>
+    <a class="printMode" href="https://www.hamzae.com/docs/performance-2026-12-24.html#render">Play this comparison online ↗</a>
+  </div>
+  <div id="frames"></div>
+  <p>Each dot marks one frame. Smaller gaps mean smoother motion. This illustration spaces frames evenly using the measured averages.</p>
+</div>
+<h3>What happens as the scene fills up?</h3>
+<div id="densePlot"></div>
+<div class="callout" id="denseNote"></div>
+<details>
+  <summary>View average FPS, minimums and percentage changes</summary>
+  <div id="denseTable" class="scroll"></div>
+</details>
+<p class="note" id="denseSource"></p>
+</section>
+<section id="latest" data-title="02 / Latest release">
+<h2>Frame rate held steady near 32 FPS</h2>
+<p class="lead">The latest release sped up collisions and forces. Both are off in the default scene, where the bars stay almost exactly the same length.</p>
+<div class="row modeRow">
+  <h3>Before and after the physics update</h3>
+  <div class="filters" id="latestMode" role="group" aria-label="Color mode for the latest release"></div>
+  <span class="printMode">Static colors</span>
+</div>
+<div id="latestPlot"></div>
+<p id="fpsnote" class="note"></p>
+<details>
+  <summary>View average FPS, minimums and percentage changes</summary>
+  <div id="fps" class="scroll"></div>
+</details>
+<h3>Full detail across seven Git versions</h3>
+<div class="row"><span class="note">Update time in ms · lower is better</span><div class="filters" id="historyCounts"></div></div>
+<div class="scroll" id="timeline"></div>
+<div id="since" class="callout"></div>
+<p class="note">The replay fixes the line radius at 120 px, holds the viewport at 1280 × 720 and turns off adaptive detail, forces and color cycling. Each build uses its own renderer. A 5,000-particle frame produced roughly 553,000 lines. Numbers show time spent in the update call, including WebGL submission. The FPS bars above allow automatic detail and measure actual frame delivery.</p>
+</section>
+<section id="results" data-title="03 / Physics">
+<h2>Faster physics for dense scenes</h2>
 <p class="lead">Particle performance on hamzae.com, from the first site commit in 2021 to the December 2026 release. All four new changes are compared with <a href="https://github.com/HamzaETTH/HamzaETTH.github.io/commit/208ca1a">208ca1a</a>.</p>
 <div id="cards" class="cards"></div>
 <div class="row"><h3>Time per physics pass</h3><div class="filters" id="counts"></div></div>
@@ -28,18 +152,7 @@ table{width:100%;border-collapse:collapse;text-align:right;font-size:14px}td,th{
 <div class="callout"><strong>Why it works.</strong> A line can reach 120 pixels while two dots touch at just 2 pixels. The old engine searched the larger area for both jobs. Now it looks close by for contacts, updates positions after each bounce and keeps the original collision order. Small scenes and dense clumps retain the simpler scan.</div>
 <p class="note">The timings above isolate a single physics operation. They do not include drawing and cannot be added together to predict a frame rate. The default scene has these interactions switched off.</p>
 </section>
-<section id="render" data-title="02 / Animation">
-<h2>Frame rate across five scene sizes</h2>
-<p class="lead">60 measurements in headless Edge. Both builds used the default automatic line controller. Each figure is the median of three runs for that build, color mode and particle count.</p>
-<div id="fps" class="scroll"></div>
-<p id="fpsnote" class="note"></p>
-<h3>Full detail across seven Git versions</h3>
-<div class="row"><span class="note">Update time in ms · lower is better</span><div class="filters" id="historyCounts"></div></div>
-<div class="scroll" id="timeline"></div>
-<div id="since" class="callout"></div>
-<p class="note">The replay fixes the line radius at 120 px, holds the viewport at 1280 × 720 and turns off adaptive detail, forces and color cycling. Each build uses its own renderer. A 5,000-particle frame produced roughly 553,000 lines. Numbers show time spent in the update call, including WebGL submission. The FPS table above allows automatic detail and measures actual frame delivery.</p>
-</section>
-<section id="load" data-title="03 / Graphics and startup">
+<section id="load" data-title="04 / Graphics and startup">
 <h2>Less work on the first visit</h2>
 <p class="lead">The homepage now downloads a compact renderer, controls module and stylesheet. The preset library and self-hosted Tweakpane load with Controls. Shift+B loads the benchmark.</p>
 <div id="loadSummary" class="cards"></div>
@@ -54,26 +167,26 @@ table{width:100%;border-collapse:collapse;text-align:right;font-size:14px}td,th{
 <h3>How the graphics changed</h3>
 <p>Previously the renderer checked the entire screen for each well. Now the lens and disc passes draw only inside padded boxes around each well. The combined scene still covers the screen. Program locations are reused, and rebuilding a lost WebGL context creates a fresh cache.</p>
 </section>
-<section id="history" data-title="04 / Historical record">
+<section id="history" data-title="05 / Historical record">
 <h2>From static page to particle engine</h2>
 <p class="lead"><a href="https://github.com/HamzaETTH/HamzaETTH.github.io/commit/20842ef">20842ef</a> began as a static site on 8 March 2021. The first CSS cleanup came in 2023, particles in 2024 and WebGL in 2025. The review covers 126 commits through 208ca1a. Numbers follow the optimization log.</p>
 <div id="early" class="scroll"></div>
 <p class="note">¹ The August comparisons use reconstructed pre-optimization code. Hashes link to the implementation or its evidence commit. A dash means no matching measurement was recorded. Percentages are calculated within each row and never added together.</p>
 </section>
-<section id="later" data-title="05 / Historical record">
+<section id="later" data-title="06 / Historical record">
 <h2>Scaling the particle network</h2>
 <p class="lead">September to December 2026. The original tests used different scenes, browser builds and refresh limits. Savings in CPU time, memory and drawing complexity measure different things.</p>
 <div id="late" class="scroll"></div>
 <div class="callout"><strong>The adaptive detail tradeoff.</strong> The earlier renderer checked fewer visual pairs and drew fewer links under load. All 10,000 particles remained active. The new physics pass keeps every interaction within range, independent of the lines on screen.</div>
 <p class="note">Motion changed from one update per display frame to 60 physics ticks per second, with interpolation. The 30, 60, 120 and 144 Hz tests use synthetic timestamps. The buffer figure measures two referenced typed arrays after a 10,000 → 1,000 drop, excluding process and GPU memory.</p>
 </section>
-<section id="method" data-title="06 / Evidence and limits">
+<section id="method" data-title="07 / Evidence and limits">
 <h2>What did not work</h2>
 <p class="lead">These experiments were rejected or set aside. They are included to keep the historical record complete. No rejected result contributes to a claimed speedup.</p>
 <div id="rejected" class="scroll"></div>
 <p class="note">The new Shift+B loader was retested in the current engine. The earlier attempt was rejected after a drop in the cycling 15,000-particle scene. See the current comparison on page 2.</p>
 <h3>How to read the measurements</h3>
-<div class="cols"><div><p><strong>Test setup</strong></p><p id="env"></p></div><div><p><strong>Calculation</strong></p><p>Change is (after ÷ before − 1) × 100. A negative change in time or bytes means a saving. Positive FPS means faster frame delivery. The bar and line charts start at zero. Ratios divide old time by new time. A 0.1 ms difference can reflect timer resolution.</p></div></div>
+<div class="cols"><div><p><strong>Test setup</strong></p><p id="env"></p></div><div><p><strong>Calculation</strong></p><p>Change is (after ÷ before − 1) × 100. A negative change in time or bytes means a saving. Positive FPS means faster frame delivery. The bar and line charts start at zero. For frame rates, divide new FPS by old FPS. For time savings, divide old time by new time. A 0.1 ms difference can reflect timer resolution.</p></div></div>
 <h3>What was compared</h3>
 <p>Each physics trial restores seeded positions and velocities before every pass. Seven timed passes follow two warm-ups. The well test uses thirteen timed frames after four warm-ups. Both report medians of three alternating trials. The historical replay uses three trials and reverses checkout order on the second. The final shortcut guard and CSS precision fix were retested in the loading and quick runs. The 2021 static page and the early Canvas engine cannot run the same WebGL workload.</p>
 <h3>Verification and reproduction</h3>
@@ -81,7 +194,7 @@ table{width:100%;border-collapse:collapse;text-align:right;font-size:14px}td,th{
 <p class="note">Serve the two revisions at separate local URLs. Run <code>node scripts/benchmark-release.js all out.json BEFORE AFTER</code> and <code>node scripts/benchmark-particle-network.js --baseline BEFORE --optimized AFTER --headless</code>. For the timeline, use <code>history</code> with the linked revisions. The default particle count and the timing of network requests have changed over time.</p>
 <p class="note"><a href="https://github.com/HamzaETTH/HamzaETTH.github.io/blob/208ca1a/OPTIMIZATION.md">Historical measurements</a> · <a href="https://github.com/HamzaETTH/HamzaETTH.github.io/blob/master/OPTIMIZATION.md">Current log</a> · <a href="https://github.com/HamzaETTH/HamzaETTH.github.io/commits/master/">Commit history</a> · <a href="https://www.hamzae.com/docs/performance-2026-12-24.json">Measurement data</a></p>
 </section></main>
-<script type="application/json" id="resultsData">{"version":"159.0.4402.78","baseline":"208ca1a","final":[[{"metric":"full","count":1000,"ms":1.9,"lines":22134,"points":1000},{"metric":"full","count":5000,"ms":46.2,"lines":553000,"points":5000},{"metric":"collision","count":1000,"ms":0.5},{"metric":"repulsion","count":1000,"ms":0.5},{"metric":"attraction","count":1000,"ms":0.4},{"metric":"force50","count":1000,"ms":0.7},{"metric":"collision","count":5000,"ms":5.4},{"metric":"repulsion","count":5000,"ms":10.9},{"metric":"attraction","count":5000,"ms":10.5},{"metric":"force50","count":5000,"ms":13.9},{"metric":"collision","count":10000,"ms":21.9},{"metric":"repulsion","count":10000,"ms":45.5},{"metric":"attraction","count":10000,"ms":45.4},{"metric":"force50","count":10000,"ms":64},{"metric":"wells","count":1,"ms":0.3,"lookups":24},{"metric":"wells","count":12,"ms":0.6,"lookups":211},{"metric":"wells","count":32,"ms":0.9,"lookups":551}],[{"metric":"full","count":1000,"ms":1.9,"lines":22134,"points":1000},{"metric":"full","count":5000,"ms":44.8,"lines":553000,"points":5000},{"metric":"collision","count":1000,"ms":0.5},{"metric":"repulsion","count":1000,"ms":0.2},{"metric":"attraction","count":1000,"ms":0.1},{"metric":"force50","count":1000,"ms":0.3},{"metric":"collision","count":5000,"ms":2.9},{"metric":"repulsion","count":5000,"ms":0.9},{"metric":"attraction","count":5000,"ms":0.9},{"metric":"force50","count":5000,"ms":4.8},{"metric":"collision","count":10000,"ms":6.2},{"metric":"repulsion","count":10000,"ms":2},{"metric":"attraction","count":10000,"ms":1.9},{"metric":"force50","count":10000,"ms":17.9},{"metric":"wells","count":1,"ms":0.3,"lookups":0},{"metric":"wells","count":12,"ms":0.5,"lookups":0},{"metric":"wells","count":32,"ms":0.5,"lookups":0}]],"load":[{"metric":"load","count":18,"dcl":69.7,"open":145.5,"bytes":656461,"gzip":139501},{"metric":"load","count":18,"dcl":72.5,"open":128,"bytes":662840,"gzip":141222},{"metric":"load","count":16,"dcl":76.8,"open":85.6,"bytes":573536,"gzip":122194},{"metric":"load","count":3,"dcl":60.9,"open":79.4,"bytes":309574,"gzip":81672}],"history":[{"ref":"62d3b5b","label":"Aug 2025","rows":[{"metric":"full","count":1000,"ms":3.1,"lines":22133,"points":1000},{"metric":"full","count":5000,"ms":62.8,"lines":553015,"points":5000}]},{"ref":"6bb19b8","label":"Aug 2026","rows":[{"metric":"full","count":1000,"ms":1.9,"lines":22134,"points":1000},{"metric":"full","count":5000,"ms":41.2,"lines":552962,"points":5000}]},{"ref":"2cabf86","label":"Sep 1","rows":[{"metric":"full","count":1000,"ms":1.7,"lines":22134,"points":1000},{"metric":"full","count":5000,"ms":43,"lines":552962,"points":5000}]},{"ref":"121511d","label":"Sep 11","rows":[{"metric":"full","count":1000,"ms":1.6,"lines":22134,"points":1000},{"metric":"full","count":5000,"ms":41.2,"lines":553000,"points":5000}]},{"ref":"e2aa019","label":"Dec · burst","rows":[{"metric":"full","count":1000,"ms":1.6,"lines":22134,"points":1000},{"metric":"full","count":5000,"ms":41.2,"lines":553000,"points":5000}]},{"ref":"208ca1a","label":"Dec · links","rows":[{"metric":"full","count":1000,"ms":2.3,"lines":22134,"points":1000},{"metric":"full","count":5000,"ms":42.6,"lines":553000,"points":5000}]},{"ref":"","label":"Dec · physics","rows":[{"metric":"full","count":1000,"ms":1.8,"lines":22134,"points":1000},{"metric":"full","count":5000,"ms":41.4,"lines":553000,"points":5000}]}],"fps":{"summary":[{"profile":"static","count":1500,"baselineAvg":32.246862133406005,"baselineMin":29.154518889641583,"optimizedAvg":32.22927409834233,"optimizedMin":30.030029965528076,"avgChangePct":-0.054541849656293585,"minChangePct":3.0030029965528144},{"profile":"static","count":3000,"baselineAvg":32.04338180921863,"baselineMin":28.24858758964686,"optimizedAvg":31.987205116809324,"optimizedMin":28.089887621637217,"avgChangePct":-0.17531449315734857,"minChangePct":-0.5617978863757646},{"profile":"static","count":5000,"baselineAvg":32.1447999619532,"baselineMin":28.169014084507044,"optimizedAvg":31.988803917866072,"optimizedMin":26.595744663986917,"avgChangePct":-0.48529169343645956,"minChangePct":-5.585106442846451},{"profile":"static","count":10000,"baselineAvg":32.01655009283486,"baselineMin":26.31578947368421,"optimizedAvg":32.01024327747307,"optimizedMin":27.624309446846535,"avgChangePct":-0.019698610073546157,"minChangePct":4.972375898016841},{"profile":"static","count":15000,"baselineAvg":32.10432249975688,"baselineMin":27.9329608380469,"optimizedAvg":32.02588483812379,"optimizedMin":26.041666682835462,"avgChangePct":-0.24432118644986184,"minChangePct":-6.770833089184533},{"profile":"cyclingGradient","count":1500,"baselineAvg":32.13208759549936,"baselineMin":30.58103971075787,"optimizedAvg":32.307768776166945,"optimizedMin":29.498525094492614,"avgChangePct":0.5467468621372598,"minChangePct":-3.539822800349223},{"profile":"cyclingGradient","count":3000,"baselineAvg":32.20213029477335,"baselineMin":28.409090870606505,"optimizedAvg":32.29332273526425,"optimizedMin":26.38522429100456,"avgChangePct":0.2831876017398184,"minChangePct":-7.124010369849401},{"profile":"cyclingGradient","count":5000,"baselineAvg":32.097180385775886,"baselineMin":28.818443764433127,"optimizedAvg":32.00078771094628,"optimizedMin":28.328611936283668,"avgChangePct":-0.3003150858457525,"minChangePct":-1.6997164460143228},{"profile":"cyclingGradient","count":10000,"baselineAvg":32.02917118397735,"baselineMin":28.653295148514264,"optimizedAvg":31.998400081521723,"optimizedMin":27.027027027027028,"avgChangePct":-0.09607211588109214,"minChangePct":-5.675675740113128},{"profile":"cyclingGradient","count":15000,"baselineAvg":32.02694225320789,"baselineMin":26.38522429100456,"optimizedAvg":32.011088377760416,"optimizedMin":27.54820940257854,"avgChangePct":-0.049501683058388826,"minChangePct":4.407713570092616}],"smoke":{"during":{"count":1500,"canvases":2,"glContextLost":false,"canvasWidth":1280,"canvasHeight":720,"frameColorsReady":true},"restoredCount":1000,"originalCount":1000,"immediateMismatches":[],"settledMismatches":[],"unexpectedSettledMismatches":[],"restored":true,"rafActive":true}},"ledger":[["7b5eda5","Remove unused CSS","Stylesheet bytes",48348,4629,0],["61a6153","First particle animation","2024 · Canvas 2D",null,null,0],["d8430c5","Bin nearby dots and compare squared distances","Spatial grid",null,null,0],["a3d4ce0","Move drawing to WebGL","Typed arrays, touched cells",null,null,0],["6bb19b8","01 · Reuse pair math and color values","10k static FPS¹",4.29,6.18,89],["46da522","02 · Skip unchanged canvas resizes","Calls in 30 frames",30,0,155],["e18889b","05 · Stop hidden panel refreshes","Refreshes in 1.1 s",318,0,238],["e18889b","05 · Slow visible panel refreshes","Time in 1.1 s · ms",79.5,8.8,239],["ae34186","06 · Share the particle color","RGBA buffers / 32 dots",32,1,569],["e87d93d","August checkpoint · combined","15k static FPS¹",1.83,3.04,657],["88ea324","09 · Remove unused Inter font","Stylesheet requests",2,1,292],["537df2b","10 · Restore the site manifest","HTTP status","404","200",547],["c57852d","11 · Remove unused controls defaults","Page bytes",39876,35845,485],["165425c","11 · Deduplicate color utilities","Script bytes",11220,7190,495],["5f52b88","11 · Remove dead velocity updates","Script bytes",null,"−998 B",505],["c68858a","11 · Startup cleanup subtotal","Local bytes",167008,161098,525],["1385205","12 · Defer startup scripts","Blocking scripts",8,0,345],["efd8d1f","13 · Build Controls on first use","Initial library bytes",152084,0,371],["b47c8f1","14 · Pause hidden tabs","Frames in 250 ms",37,0,393],["5da077d","15 · Stop abandoned animation loops","Detached loops",1,0,421],["9e51979","16 · Centralize configuration","Two scripts · bytes",74850,73729,441],["2cabf86","04 · Visit neighboring cells once","10k CPU ms / frame",134.77,116.87,337],["bc3ba54","17 · September checkpoint","10k static FPS",6.56,6.46,680],["bc3ba54","17 · September checkpoint","15k cycling FPS",2.6,3.24,684],["c117127","19 · Limit dense links","5k dense frame · ms",34.7,27.8,870],["c117127","19 · Cache black-hole link tints","Color work",null,null,902],["449f163","Adaptive default on touchscreens","Coarse pointers",null,null,0],["957ed83","Stabilize automatic line quality","Switching threshold",null,null,0],["f27cc59","Cache well influence counts","Well information",null,null,0],["c6eb763","19 · Automatic detail under load","1,200 clustered · ms",34.7,20.8,933],["b06e0e3","Stagger orbit control refreshes","Once per 8 ticks",null,null,0],["b9c48a0","20 · Skip links while gathering","10k held gather · ms",1512.3,1.1,956],["121511d","19 · Guard against severe crowding","1k in one cell · ms",17.34,0.1,977],["e2aa019","21 · Sample opening burst links","Startup update · ms",20.6,2.6,993],["e2aa019","21 · Skip links in Trails","Startup update · ms",17.2,0.3,994],["e2aa019","21 · Local font, independent analytics","Resize and GL recovery",null,null,998],["e2aa019","21 · Cycling follow-up","10k cycling FPS",5.02,4.73,1037],["208ca1a","22 · Bound adaptive link checks","10k pairs checked",5835004,180832,1051],["208ca1a","22 · Limit adaptive connections","10k update · ms",122,15.8,1051],["208ca1a","22 · Visual tradeoff","10k visible links",91242,60151,1051],["208ca1a","23 · Reclaim unused line buffers","Retained MiB",192,1.5,1057],["208ca1a","24 · Normalize animation speed","30–144 Hz · px/s","30–144","60",1065],["208ca1a","Combined December checkpoint","10k static FPS",6.44,32.13,1081],["208ca1a","Combined December checkpoint","15k cycling FPS",2.75,32.02,1087]],"rejected":[["46da522","03 · Rebuild on ordinary controls","Already zero rebuilds",0,0,185],["f13d809","07 · Cache pair thresholds","10k cycling FPS",6.4,6.03,617],["a846ec5","08 · Drop velocity guards","15k static FPS",3.05,2.8,638],["8ccded5","11 · Remove legacy renderer","10k static FPS",6.69,6.34,477],["c68858a","11 · Earlier lazy benchmark trial","15k cycling FPS",2.63,2.28,517],["230e626","18 · Index-only grid","10k static FPS",7.06,5.94,754],["d3d426b","18 · Indexed coordinates","10k static FPS",7.32,6.13,777]]}</script>
+<script type="application/json" id="resultsData">{"version":"159.0.4402.78","baseline":"208ca1a","final":[[{"metric":"full","count":1000,"ms":1.9,"lines":22134,"points":1000},{"metric":"full","count":5000,"ms":46.2,"lines":553000,"points":5000},{"metric":"collision","count":1000,"ms":0.5},{"metric":"repulsion","count":1000,"ms":0.5},{"metric":"attraction","count":1000,"ms":0.4},{"metric":"force50","count":1000,"ms":0.7},{"metric":"collision","count":5000,"ms":5.4},{"metric":"repulsion","count":5000,"ms":10.9},{"metric":"attraction","count":5000,"ms":10.5},{"metric":"force50","count":5000,"ms":13.9},{"metric":"collision","count":10000,"ms":21.9},{"metric":"repulsion","count":10000,"ms":45.5},{"metric":"attraction","count":10000,"ms":45.4},{"metric":"force50","count":10000,"ms":64},{"metric":"wells","count":1,"ms":0.3,"lookups":24},{"metric":"wells","count":12,"ms":0.6,"lookups":211},{"metric":"wells","count":32,"ms":0.9,"lookups":551}],[{"metric":"full","count":1000,"ms":1.9,"lines":22134,"points":1000},{"metric":"full","count":5000,"ms":44.8,"lines":553000,"points":5000},{"metric":"collision","count":1000,"ms":0.5},{"metric":"repulsion","count":1000,"ms":0.2},{"metric":"attraction","count":1000,"ms":0.1},{"metric":"force50","count":1000,"ms":0.3},{"metric":"collision","count":5000,"ms":2.9},{"metric":"repulsion","count":5000,"ms":0.9},{"metric":"attraction","count":5000,"ms":0.9},{"metric":"force50","count":5000,"ms":4.8},{"metric":"collision","count":10000,"ms":6.2},{"metric":"repulsion","count":10000,"ms":2},{"metric":"attraction","count":10000,"ms":1.9},{"metric":"force50","count":10000,"ms":17.9},{"metric":"wells","count":1,"ms":0.3,"lookups":0},{"metric":"wells","count":12,"ms":0.5,"lookups":0},{"metric":"wells","count":32,"ms":0.5,"lookups":0}]],"load":[{"metric":"load","count":18,"dcl":69.7,"open":145.5,"bytes":656461,"gzip":139501},{"metric":"load","count":18,"dcl":72.5,"open":128,"bytes":662840,"gzip":141222},{"metric":"load","count":16,"dcl":76.8,"open":85.6,"bytes":573536,"gzip":122194},{"metric":"load","count":3,"dcl":60.9,"open":79.4,"bytes":309574,"gzip":81672}],"history":[{"ref":"62d3b5b","label":"Aug 2025","rows":[{"metric":"full","count":1000,"ms":3.1,"lines":22133,"points":1000},{"metric":"full","count":5000,"ms":62.8,"lines":553015,"points":5000}]},{"ref":"6bb19b8","label":"Aug 2026","rows":[{"metric":"full","count":1000,"ms":1.9,"lines":22134,"points":1000},{"metric":"full","count":5000,"ms":41.2,"lines":552962,"points":5000}]},{"ref":"2cabf86","label":"Sep 1","rows":[{"metric":"full","count":1000,"ms":1.7,"lines":22134,"points":1000},{"metric":"full","count":5000,"ms":43,"lines":552962,"points":5000}]},{"ref":"121511d","label":"Sep 11","rows":[{"metric":"full","count":1000,"ms":1.6,"lines":22134,"points":1000},{"metric":"full","count":5000,"ms":41.2,"lines":553000,"points":5000}]},{"ref":"e2aa019","label":"Dec · burst","rows":[{"metric":"full","count":1000,"ms":1.6,"lines":22134,"points":1000},{"metric":"full","count":5000,"ms":41.2,"lines":553000,"points":5000}]},{"ref":"208ca1a","label":"Dec · links","rows":[{"metric":"full","count":1000,"ms":2.3,"lines":22134,"points":1000},{"metric":"full","count":5000,"ms":42.6,"lines":553000,"points":5000}]},{"ref":"","label":"Dec · physics","rows":[{"metric":"full","count":1000,"ms":1.8,"lines":22134,"points":1000},{"metric":"full","count":5000,"ms":41.4,"lines":553000,"points":5000}]}],"fps":{"summary":[{"profile":"static","count":1500,"baselineAvg":32.246862133406005,"baselineMin":29.154518889641583,"optimizedAvg":32.22927409834233,"optimizedMin":30.030029965528076,"avgChangePct":-0.054541849656293585,"minChangePct":3.0030029965528144},{"profile":"static","count":3000,"baselineAvg":32.04338180921863,"baselineMin":28.24858758964686,"optimizedAvg":31.987205116809324,"optimizedMin":28.089887621637217,"avgChangePct":-0.17531449315734857,"minChangePct":-0.5617978863757646},{"profile":"static","count":5000,"baselineAvg":32.1447999619532,"baselineMin":28.169014084507044,"optimizedAvg":31.988803917866072,"optimizedMin":26.595744663986917,"avgChangePct":-0.48529169343645956,"minChangePct":-5.585106442846451},{"profile":"static","count":10000,"baselineAvg":32.01655009283486,"baselineMin":26.31578947368421,"optimizedAvg":32.01024327747307,"optimizedMin":27.624309446846535,"avgChangePct":-0.019698610073546157,"minChangePct":4.972375898016841},{"profile":"static","count":15000,"baselineAvg":32.10432249975688,"baselineMin":27.9329608380469,"optimizedAvg":32.02588483812379,"optimizedMin":26.041666682835462,"avgChangePct":-0.24432118644986184,"minChangePct":-6.770833089184533},{"profile":"cyclingGradient","count":1500,"baselineAvg":32.13208759549936,"baselineMin":30.58103971075787,"optimizedAvg":32.307768776166945,"optimizedMin":29.498525094492614,"avgChangePct":0.5467468621372598,"minChangePct":-3.539822800349223},{"profile":"cyclingGradient","count":3000,"baselineAvg":32.20213029477335,"baselineMin":28.409090870606505,"optimizedAvg":32.29332273526425,"optimizedMin":26.38522429100456,"avgChangePct":0.2831876017398184,"minChangePct":-7.124010369849401},{"profile":"cyclingGradient","count":5000,"baselineAvg":32.097180385775886,"baselineMin":28.818443764433127,"optimizedAvg":32.00078771094628,"optimizedMin":28.328611936283668,"avgChangePct":-0.3003150858457525,"minChangePct":-1.6997164460143228},{"profile":"cyclingGradient","count":10000,"baselineAvg":32.02917118397735,"baselineMin":28.653295148514264,"optimizedAvg":31.998400081521723,"optimizedMin":27.027027027027028,"avgChangePct":-0.09607211588109214,"minChangePct":-5.675675740113128},{"profile":"cyclingGradient","count":15000,"baselineAvg":32.02694225320789,"baselineMin":26.38522429100456,"optimizedAvg":32.011088377760416,"optimizedMin":27.54820940257854,"avgChangePct":-0.049501683058388826,"minChangePct":4.407713570092616}],"smoke":{"during":{"count":1500,"canvases":2,"glContextLost":false,"canvasWidth":1280,"canvasHeight":720,"frameColorsReady":true},"restoredCount":1000,"originalCount":1000,"immediateMismatches":[],"settledMismatches":[],"unexpectedSettledMismatches":[],"restored":true,"rafActive":true}},"ledger":[["7b5eda5","Remove unused CSS","Stylesheet bytes",48348,4629,0],["61a6153","First particle animation","2024 · Canvas 2D",null,null,0],["d8430c5","Bin nearby dots and compare squared distances","Spatial grid",null,null,0],["a3d4ce0","Move drawing to WebGL","Typed arrays, touched cells",null,null,0],["6bb19b8","01 · Reuse pair math and color values","10k static FPS¹",4.29,6.18,89],["46da522","02 · Skip unchanged canvas resizes","Calls in 30 frames",30,0,155],["e18889b","05 · Stop hidden panel refreshes","Refreshes in 1.1 s",318,0,238],["e18889b","05 · Slow visible panel refreshes","Time in 1.1 s · ms",79.5,8.8,239],["ae34186","06 · Share the particle color","RGBA buffers / 32 dots",32,1,569],["e87d93d","August checkpoint · combined","15k static FPS¹",1.83,3.04,657],["88ea324","09 · Remove unused Inter font","Stylesheet requests",2,1,292],["537df2b","10 · Restore the site manifest","HTTP status","404","200",547],["c57852d","11 · Remove unused controls defaults","Page bytes",39876,35845,485],["165425c","11 · Deduplicate color utilities","Script bytes",11220,7190,495],["5f52b88","11 · Remove dead velocity updates","Script bytes",null,"−998 B",505],["c68858a","11 · Startup cleanup subtotal","Local bytes",167008,161098,525],["1385205","12 · Defer startup scripts","Blocking scripts",8,0,345],["efd8d1f","13 · Build Controls on first use","Initial library bytes",152084,0,371],["b47c8f1","14 · Pause hidden tabs","Frames in 250 ms",37,0,393],["5da077d","15 · Stop abandoned animation loops","Detached loops",1,0,421],["9e51979","16 · Centralize configuration","Two scripts · bytes",74850,73729,441],["2cabf86","04 · Visit neighboring cells once","10k CPU ms / frame",134.77,116.87,337],["bc3ba54","17 · September checkpoint","10k static FPS",6.56,6.46,680],["bc3ba54","17 · September checkpoint","15k cycling FPS",2.6,3.24,684],["c117127","19 · Limit dense links","5k dense frame · ms",34.7,27.8,870],["c117127","19 · Cache black-hole link tints","Color work",null,null,902],["449f163","Adaptive default on touchscreens","Coarse pointers",null,null,0],["957ed83","Stabilize automatic line quality","Switching threshold",null,null,0],["f27cc59","Cache well influence counts","Well information",null,null,0],["c6eb763","19 · Automatic detail under load","1,200 clustered · ms",34.7,20.8,933],["b06e0e3","Stagger orbit control refreshes","Once per 8 ticks",null,null,0],["b9c48a0","20 · Skip links while gathering","10k held gather · ms",1512.3,1.1,956],["121511d","19 · Guard against severe crowding","1k in one cell · ms",17.34,0.1,977],["e2aa019","21 · Sample opening burst links","Startup update · ms",20.6,2.6,993],["e2aa019","21 · Skip links in Trails","Startup update · ms",17.2,0.3,994],["e2aa019","21 · Local font, independent analytics","Resize and GL recovery",null,null,998],["e2aa019","21 · Cycling follow-up","10k cycling FPS",5.02,4.73,1037],["208ca1a","22 · Bound adaptive link checks","10k pairs checked",5835004,180832,1051],["208ca1a","22 · Limit adaptive connections","10k update · ms",122,15.8,1051],["208ca1a","22 · Visual tradeoff","10k visible links",91242,60151,1051],["208ca1a","23 · Reclaim unused line buffers","Retained MiB",192,1.5,1057],["208ca1a","24 · Normalize animation speed","30–144 Hz · px/s","30–144","60",1065],["208ca1a","Combined December checkpoint","10k static FPS",6.44,32.13,1081],["208ca1a","Combined December checkpoint","15k cycling FPS",2.75,32.02,1087]],"rejected":[["46da522","03 · Rebuild on ordinary controls","Already zero rebuilds",0,0,185],["f13d809","07 · Cache pair thresholds","10k cycling FPS",6.4,6.03,617],["a846ec5","08 · Drop velocity guards","15k static FPS",3.05,2.8,638],["8ccded5","11 · Remove legacy renderer","10k static FPS",6.69,6.34,477],["c68858a","11 · Earlier lazy benchmark trial","15k cycling FPS",2.63,2.28,517],["230e626","18 · Index-only grid","10k static FPS",7.06,5.94,754],["d3d426b","18 · Indexed coordinates","10k static FPS",7.32,6.13,777]],"adaptiveFps":{"baseline":"e2aa019","release":"208ca1a","summary":[{"profile":"static","count":1500,"baselineAvg":32.000787712824376,"baselineMin":30.76923076923077,"optimizedAvg":31.99840007961457,"optimizedMin":30.487804922371094,"avgChangePct":-0.007461170116290922,"minChangePct":-0.9146340022939476},{"profile":"static","count":3000,"baselineAvg":31.988803917866072,"baselineMin":28.653295050642086,"optimizedAvg":32.01655009283486,"optimizedMin":29.761904740786335,"avgChangePct":0.08673714415840866,"minChangePct":3.8690478291759547},{"profile":"static","count":5000,"baselineAvg":27.021715633607275,"baselineMin":23.923445003367434,"optimizedAvg":32.01497315742826,"optimizedMin":28.901734084130894,"avgChangePct":18.478684297938507,"minChangePct":20.80924833385293},{"profile":"static","count":10000,"baselineAvg":6.436280819655234,"baselineMin":6.451612903225806,"optimizedAvg":32.125735183957985,"optimizedMin":25.25252523732154,"avgChangePct":399.1350763604319,"minChangePct":291.4141411784839},{"profile":"static","count":15000,"baselineAvg":2.518733077318857,"baselineMin":2.8465698827110657,"optimizedAvg":32.01320132013202,"optimizedMin":27.855153221841743,"avgChangePct":1171.0041253839195,"minChangePct":878.551532882536},{"profile":"cyclingGradient","count":1500,"baselineAvg":31.99040287875502,"baselineMin":31.055900575128547,"optimizedAvg":31.982409674297877,"optimizedMin":30.674846603332966,"avgChangePct":-0.02498625755805002,"minChangePct":-1.2269937909987765},{"profile":"cyclingGradient","count":3000,"baselineAvg":31.990402880661225,"baselineMin":29.41176470588235,"optimizedAvg":31.52709359605911,"optimizedMin":27.322404353786425,"avgChangePct":-1.4482758667668851,"minChangePct":-7.1038251971261515},{"profile":"cyclingGradient","count":5000,"baselineAvg":21.059849151970653,"baselineMin":18.181818181818183,"optimizedAvg":32.18299747411268,"optimizedMin":26.954177880252352,"avgChangePct":52.81684708126787,"minChangePct":48.24797834138793},{"profile":"cyclingGradient","count":10000,"baselineAvg":6.874539651362632,"baselineMin":6.7024128664906435,"optimizedAvg":32.03706441763749,"optimizedMin":26.595744663986917,"avgChangePct":366.02486918941963,"minChangePct":296.8085105135032},{"profile":"cyclingGradient","count":15000,"baselineAvg":2.752798678576336,"baselineMin":2.2401433692952715,"optimizedAvg":32.0184848984981,"optimizedMin":28.49002847067649,"avgChangePct":1063.124828113369,"minChangePct":1171.794870863073}]}}</script>
 <script>
 'use strict';
 const d=JSON.parse(document.getElementById('resultsData').textContent);
@@ -111,17 +224,18 @@ function bars(id,rows){
   const max=Math.max(...rows.flatMap(r=>r.slice(1)));
   el(id).innerHTML=rows.map(([s,a,b])=>'<div class="bars"><strong>'+s+'</strong><div class="lane"><i style="width:'+100*a/max+'%"></i><i style="width:'+100*b/max+'%"></i></div><span class="data">'+numberPair(a,b)+'</span><b class="'+cls(a,b)+'">'+pct(a,b)+'</b></div>').join('');
 }
-function controls(id,options,render) {
+function controls(id,options,render,initial=options.length-1) {
   const root=el(id);
   for(const n of options) {
     const b=document.createElement('button');b.textContent=num(n);root.append(b);
     b.onclick=()=>{for(const other of root.children)other.setAttribute('aria-pressed',other===b);render(n)};
   }
-  root.lastElementChild.click();
+  root.children[initial].click();
 }
-document.querySelectorAll('section').forEach((s,i)=>{
+const sections=document.querySelectorAll('section');
+sections.forEach((s,i)=>{
   s.insertAdjacentHTML('afterbegin','<header><b>hamzae.com</b><span>'+s.dataset.title+'</span></header>');
-  s.insertAdjacentHTML('beforeend','<footer><span>Particle network · Performance review</span><span>24 Dec 2026 · '+(i+1)+' / 6</span></footer>');
+  s.insertAdjacentHTML('beforeend','<footer><span>Particle network · Performance review</span><span>24 Dec 2026 · '+(i+1)+' / '+sections.length+'</span></footer>');
 });
 el('cards').innerHTML=metrics.slice(0,3).map(([metric,label])=>{
   const [a,b]=pair(metric,10000);
@@ -132,9 +246,51 @@ controls('counts',[1000,5000,10000],n=>{
   el('caption').textContent=num(n)+' particles. Times compare the current release with the previous one. Short-range forces use 1 px. The 50 px row shows the cost of a wider reach.';
 });
 table('countsTable',['Operation · ms','1,000','5,000','10,000','Change at 10k'],metrics.map(([key,label])=>[label,...[1000,5000,10000].map(n=>numberPair(...pair(key,n))),delta(...pair(key,10000))]));
-const fps=d.fps.summary;
-table('fps',['Profile','Particles','Avg before','Avg after','Min before','Min after','Avg change'],fps.map(r=>[r.profile==='static'?'Static':'Cycling',num(r.count),...[r.baselineAvg,r.optimizedAvg,r.baselineMin,r.optimizedMin].map(x=>x.toFixed(2)),delta(r.baselineAvg,r.optimizedAvg,true)]));
-el('fpsnote').textContent='Average FPS changed by less than '+(Math.ceil(Math.max(...fps.map(x=>Math.abs(x.avgChangePct)))*10)/10).toFixed(1)+'% in every scene. Frame delivery leveled off near 32 FPS. Minimums fluctuated, including a drop from 27.93 to 26.04 in the static 15,000 scene. The default workload leaves collisions and particle forces off.';
+const profiles=['Static colors','Cycling gradients'];
+const fps=d.fps.summary, adaptive=d.adaptiveFps.summary;
+const rate=v=>v.toFixed(1);
+const ratio=r=>(r.optimizedAvg/r.baselineAvg).toFixed(1)+'×';
+function fpsPlot(id,rows,showRatio) {
+  const line=value=>'<div class="plotLine"><i style="--width:'+100*value/40+'%"></i>'+rate(value)+'</div>';
+  const axis=[0,10,20,30,40].map(n=>'<i>'+n+'</i>').join('');
+  const bars=rows.map(r=>{
+    const label=num(r.count)+' particles, before '+rate(r.baselineAvg)+' FPS, after '+rate(r.optimizedAvg)+' FPS';
+    const factor=showRatio?'<strong class="'+(ratio(r)==='1.0×'?'muted':'good')+'">'+ratio(r)+'</strong>':'';
+    return '<div class="plotRow" role="img" aria-label="'+label+'"><b>'+num(r.count)+'</b><div class="plotPair">'+line(r.baselineAvg)+line(r.optimizedAvg)+'</div>'+factor+'</div>';
+  }).join('');
+  el(id).innerHTML='<div class="fpsGraph"'+(showRatio?'':' style="--factor:0px"')+'><div class="key"><span>Before</span><span>After</span>Average FPS · higher is better</div>'+
+    '<div class="plotRow plotHead" aria-hidden="true"><span>Particles</span><div>'+axis+'</div>'+(showRatio?'<span>Ratio</span>':'')+'</div>'+bars+'</div>';
+}
+function fpsTable(id,rows) {
+  table(id,['Profile','Particles','Avg before','Avg after','Min before','Min after','Avg change'],rows.map(r=>[
+    r.profile==='static'?'Static':'Cycling',num(r.count),...[r.baselineAvg,r.optimizedAvg,r.baselineMin,r.optimizedMin].map(x=>x.toFixed(2)),delta(r.baselineAvg,r.optimizedAvg,true)
+  ]));
+}
+fpsTable('denseTable',adaptive);
+fpsTable('fps',fps);
+const byProfile=(rows,mode)=>rows.filter(r=>r.profile===(mode===profiles[0]?'static':'cyclingGradient'));
+const frameRow=(label,value)=>{
+  const samples=Math.round(value*2);
+  return '<div class="motionRow"><span>'+label+'</span><strong>'+rate(value)+' FPS</strong><div class="track" aria-hidden="true">'+'<i></i>'.repeat(samples)+'<em></em></div></div>';
+};
+el('play').onclick=()=>{
+  for(const marker of el('frames').querySelectorAll('em')) {
+    const steps=marker.parentElement.childElementCount-1;
+    for(const animation of marker.getAnimations())animation.cancel();
+    marker.animate([{left:'0%',opacity:1},{left:'100%',opacity:1}],{duration:2000,easing:'steps('+steps+',end)'});
+  }
+};
+controls('renderMode',profiles,mode=>{
+  const rows=byProfile(adaptive,mode),hero=rows.at(-1);
+  const other=adaptive.find(r=>r.count===hero.count&&r.profile!==hero.profile);
+  el('gain').textContent=ratio(hero);
+  el('frames').innerHTML=frameRow('Before',hero.baselineAvg)+frameRow('After',hero.optimizedAvg);
+  fpsPlot('densePlot',rows,true);
+  el('denseNote').innerHTML='<strong>The biggest difference is in crowded scenes.</strong> With 3,000 particles both versions delivered about 32 FPS. At 15,000 the frame rate rose by '+Math.round(hero.avgChangePct).toLocaleString('en-US')+'%. With '+(other.profile==='static'?'static colors':'cycling gradients')+' the same scene went from '+rate(other.baselineAvg)+' to '+rate(other.optimizedAvg)+' FPS ('+ratio(other)+').';
+},0);
+el('denseSource').innerHTML='Adaptive lines · '+link(d.adaptiveFps.baseline)+' → '+link(d.adaptiveFps.release)+' · <a href="'+base+'blob/208ca1a/OPTIMIZATION.md#L1072-L1089">Original benchmark</a>. Both FPS comparisons use the median of three runs in headless Edge on an RTX 5080. Ratios and percentages use unrounded values. Results vary by device. <a href="#latest">See the latest release ↓</a>';
+controls('latestMode',profiles,mode=>fpsPlot('latestPlot',byProfile(fps,mode),false),0);
+el('fpsnote').innerHTML='Latest release · '+link(d.baseline)+' → '+link('0abdd5a')+'. Average FPS changed by less than '+(Math.ceil(Math.max(...fps.map(x=>Math.abs(x.avgChangePct)))*10)/10).toFixed(1)+'% across both color modes. Minimums varied more. At 15,000 particles with static colors the minimum dipped from 27.93 to 26.04 FPS.';
 controls('historyCounts',[1000,5000],n=>{
   const times=d.history.map(h=>h.rows.find(r=>r.count===n).ms);
   const high=n===1000?4:80,x=i=>60+112*i,y=v=>171-142*v/high;
@@ -164,5 +320,11 @@ logTable('early',d.ledger.slice(0,24));
 logTable('late',d.ledger.slice(24));
 logTable('rejected',d.rejected);
 el('env').textContent='24 December 2026 · Windows · headless Edge '+d.version+' · NVIDIA RTX 5080 · 1280 × 720 · DPR 1. Local checkouts with a fixed random seed. Sound was off. Startup tests used a fresh page. Results describe this machine and browser.';
-window.addEventListener('beforeprint',()=>{for(const id of ['counts','historyCounts'])el(id).lastElementChild.click()});
+let screenSelection=[];
+window.addEventListener('beforeprint',()=>{
+  const groups=['renderMode','latestMode','counts','historyCounts'].map(el);
+  screenSelection=groups.map(group=>group.querySelector('[aria-pressed=true]'));
+  groups.forEach((group,i)=>(i<2?group.firstElementChild:group.lastElementChild).click());
+});
+window.addEventListener('afterprint',()=>screenSelection.forEach(button=>button.click()));
 </script></body></html>

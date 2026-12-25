@@ -4075,5 +4075,111 @@
       "hasGl": true,
       "glContextLost": false
     }
-  ]
+  ],
+  "adaptiveFps": {
+    "baseline": "e2aa019",
+    "release": "208ca1a",
+    "summary": [
+      {
+        "profile": "static",
+        "count": 1500,
+        "baselineAvg": 32.000787712824376,
+        "baselineMin": 30.76923076923077,
+        "optimizedAvg": 31.99840007961457,
+        "optimizedMin": 30.487804922371094,
+        "avgChangePct": -0.007461170116290922,
+        "minChangePct": -0.9146340022939476
+      },
+      {
+        "profile": "static",
+        "count": 3000,
+        "baselineAvg": 31.988803917866072,
+        "baselineMin": 28.653295050642086,
+        "optimizedAvg": 32.01655009283486,
+        "optimizedMin": 29.761904740786335,
+        "avgChangePct": 0.08673714415840866,
+        "minChangePct": 3.8690478291759547
+      },
+      {
+        "profile": "static",
+        "count": 5000,
+        "baselineAvg": 27.021715633607275,
+        "baselineMin": 23.923445003367434,
+        "optimizedAvg": 32.01497315742826,
+        "optimizedMin": 28.901734084130894,
+        "avgChangePct": 18.478684297938507,
+        "minChangePct": 20.80924833385293
+      },
+      {
+        "profile": "static",
+        "count": 10000,
+        "baselineAvg": 6.436280819655234,
+        "baselineMin": 6.451612903225806,
+        "optimizedAvg": 32.125735183957985,
+        "optimizedMin": 25.25252523732154,
+        "avgChangePct": 399.1350763604319,
+        "minChangePct": 291.4141411784839
+      },
+      {
+        "profile": "static",
+        "count": 15000,
+        "baselineAvg": 2.518733077318857,
+        "baselineMin": 2.8465698827110657,
+        "optimizedAvg": 32.01320132013202,
+        "optimizedMin": 27.855153221841743,
+        "avgChangePct": 1171.0041253839195,
+        "minChangePct": 878.551532882536
+      },
+      {
+        "profile": "cyclingGradient",
+        "count": 1500,
+        "baselineAvg": 31.99040287875502,
+        "baselineMin": 31.055900575128547,
+        "optimizedAvg": 31.982409674297877,
+        "optimizedMin": 30.674846603332966,
+        "avgChangePct": -0.02498625755805002,
+        "minChangePct": -1.2269937909987765
+      },
+      {
+        "profile": "cyclingGradient",
+        "count": 3000,
+        "baselineAvg": 31.990402880661225,
+        "baselineMin": 29.41176470588235,
+        "optimizedAvg": 31.52709359605911,
+        "optimizedMin": 27.322404353786425,
+        "avgChangePct": -1.4482758667668851,
+        "minChangePct": -7.1038251971261515
+      },
+      {
+        "profile": "cyclingGradient",
+        "count": 5000,
+        "baselineAvg": 21.059849151970653,
+        "baselineMin": 18.181818181818183,
+        "optimizedAvg": 32.18299747411268,
+        "optimizedMin": 26.954177880252352,
+        "avgChangePct": 52.81684708126787,
+        "minChangePct": 48.24797834138793
+      },
+      {
+        "profile": "cyclingGradient",
+        "count": 10000,
+        "baselineAvg": 6.874539651362632,
+        "baselineMin": 6.7024128664906435,
+        "optimizedAvg": 32.03706441763749,
+        "optimizedMin": 26.595744663986917,
+        "avgChangePct": 366.02486918941963,
+        "minChangePct": 296.8085105135032
+      },
+      {
+        "profile": "cyclingGradient",
+        "count": 15000,
+        "baselineAvg": 2.752798678576336,
+        "baselineMin": 2.2401433692952715,
+        "optimizedAvg": 32.0184848984981,
+        "optimizedMin": 28.49002847067649,
+        "avgChangePct": 1063.124828113369,
+        "minChangePct": 1171.794870863073
+      }
+    ]
+  }
 }
