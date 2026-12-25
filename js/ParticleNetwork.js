@@ -463,6 +463,27 @@
     }
   }
 
+  // Infer the browser's sustainable cadence from two half-second windows.
+  // A loaded scene is allowed to miss frames without lowering its own target.
+  // Ignore isolated spikes, stalls and synthetic update() calls.
+  function observeLineCadence(network, seconds) {
+    if (!seconds || seconds > 0.25 || !network.options.autoAdaptiveLineDetail) {
+      network._cadenceSeconds = network._cadenceFrames = network._previousHz = network._targetHz = 0;
+      return;
+    }
+    network._cadenceSeconds += seconds;
+    network._cadenceFrames++;
+    if (network._cadenceSeconds < 0.5) return;
+    var hz = Math.min(144, network._cadenceFrames / network._cadenceSeconds);
+    var sustained = Math.min(hz, network._previousHz);
+    if (network._adaptiveLineDetailController && network._adaptiveLineDetailController.getState().manualOverride) {
+      network._targetHz = 0;
+    } else if (sustained >= 85) network._targetHz = Math.max(network._targetHz, sustained);
+    else if (!network._lineDetailFramePressure && hz < 85 && network._previousHz < 85) network._targetHz = 0;
+    network._previousHz = hz;
+    network._cadenceFrames = network._cadenceSeconds = 0;
+  }
+
   function updateLineDetailQuality(network, now, elapsedSeconds, pressure) {
     if (now - network._lineDetailStartupTime < 2000) {
       network._lineDetailLowFpsSeconds = 0;
@@ -473,14 +494,19 @@
     var fps = elapsedSeconds > 0 ? 1 / elapsedSeconds : 60;
     var qualityIndex = network._lineDetailQualityIndex;
     var sampleSeconds = Math.min(elapsedSeconds, 1);
-    if (pressure && fps < 50) {
+    // Use only the first reduction for high-refresh pressure. Keep the
+    // existing lower tier for genuinely slow frames and honor manual settings.
+    var target = network._targetHz;
+    var low = qualityIndex === 0 && target ? target * 0.8 : 50;
+    var high = qualityIndex === 1 && target ? target * 0.95 : 57;
+    if (pressure && fps < low) {
       network._lineDetailLowFpsSeconds += sampleSeconds;
       network._lineDetailRecoverySeconds = 0;
       if (network._lineDetailLowFpsSeconds >= 1 && qualityIndex < LINE_DETAIL_LEVELS.length - 1) {
         network._lineDetailQualityIndex++;
         network._lineDetailLowFpsSeconds = 0;
       }
-    } else if (!pressure || fps > 57) {
+    } else if (!pressure || fps > high) {
       network._lineDetailRecoverySeconds += sampleSeconds;
       network._lineDetailLowFpsSeconds = 0;
       if (network._lineDetailRecoverySeconds >= 3 && qualityIndex > 0) {
@@ -860,10 +886,12 @@
     }
   };
 
-  c.prototype.h = function (frameColor) {
+  c.prototype.h = function (frameColor, sharedStyle) {
     this.g.beginPath();
-    this.g.fillStyle = frameColor || this.particleColor;
-    this.g.globalAlpha = this.options.opacity;
+    if (!sharedStyle) {
+      this.g.fillStyle = frameColor || this.particleColor;
+      this.g.globalAlpha = this.options.opacity;
+    }
     this.g.arc(this.x, this.y, this.size, 0, 2 * Math.PI);
     this.g.fill();
   };
@@ -5207,6 +5235,7 @@
     (b.prototype._resetSimulationClock = function(now) {
       this._lastUpdateTime = now;
       this._simulationAccumulator = 0;
+      this._cadenceSeconds = this._cadenceFrames = this._previousHz = this._targetHz = 0;
       this._canInterpolate = false;
     }),
     (b.prototype._applyParticleInteractions = function(grid) {
@@ -5259,6 +5288,10 @@
       var smooth = animated && !this._gatherActive && !this._cursorCaptureActive &&
         !this._objectSelectionDrag && this._shouldAnimate();
       this._dt = tick;
+      // Motion reads the typed arrays directly. Only interactions need an
+      // object snapshot on intermediate ticks of a slow display frame.
+      var interactions = animated && (this.options.particleCollision ||
+        this.options.particleRepulsion || this.options.particleAttraction);
       for (var step = steps; step > 0; step--) {
         if (smooth && step === 1) {
           if (!this._prevX || this._prevX.length !== this.posX.length) {
@@ -5269,8 +5302,8 @@
           this._prevY.set(this.posY);
         }
         this._updateSoA(now - (remainder + (step - 1) * tick) * 1000);
-        this._syncObjectsFromSoA();
-        if (animated) this._applyParticleInteractions();
+        if (interactions || (!smooth && step === 1)) this._syncObjectsFromSoA();
+        if (interactions) this._applyParticleInteractions();
         this._canInterpolate = smooth;
       }
       this._dt = dt;
@@ -5282,9 +5315,22 @@
       var halfWidth = this.i.size.width / 2, halfHeight = this.i.size.height / 2;
       for (var i = 0; i < this.numParticles; i++) {
         var dx = this.posX[i] - this._prevX[i], dy = this.posY[i] - this._prevY[i];
-        if (Math.abs(dx) > halfWidth || Math.abs(dy) > halfHeight) continue;
-        this.o[i].x = this._prevX[i] + alpha * dx;
-        this.o[i].y = this._prevY[i] + alpha * dy;
+        var particle = this.o[i];
+        // Fold the final snapshot into interpolation. update() restores exact
+        // coordinates after drawing. Skipping an intermediate write is safe
+        // only when no object-based physics runs during these ticks.
+        if (steps && !interactions) {
+          particle.velocity.x = this.velX[i];
+          particle.velocity.y = this.velY[i];
+          particle.size = this.sizeA[i];
+        }
+        if (Math.abs(dx) > halfWidth || Math.abs(dy) > halfHeight) {
+          particle.x = this.posX[i];
+          particle.y = this.posY[i];
+        } else {
+          particle.x = this._prevX[i] + alpha * dx;
+          particle.y = this._prevY[i] + alpha * dy;
+        }
       }
       return true;
     }),
@@ -5297,6 +5343,7 @@
       var dt = Math.min(elapsedSeconds, 0.1);
       this._lastUpdateTime = now;
       this._dt = dt;
+      if (animated) observeLineCadence(this, elapsedSeconds);
       this._emitMiddleMouseParticles(dt);
       var interpolated = this._advanceSimulation(now, dt, animated);
       var particles = this.o;
@@ -5351,8 +5398,10 @@
       var gridWidth = this.gridWidth;
       var gridHeight = this.gridHeight;
 
-      var grid = populateParticleGrid(this, particles, numParticles);
       var skipConnections = this._gatherActive === true || options.trails === true;
+      // Physics builds its own grid on demand. Trails and gather draw no links.
+      // A manual update also exposes the completed grid to inspection tools.
+      var grid = animated && skipConnections ? null : populateParticleGrid(this, particles, numParticles);
       var predictedLinePairWork = !skipConnections && numParticles >= 1800
         ? predictParticlePairWork(grid, gridWidth, gridHeight) : 0;
       if (this._adaptiveLineDetailController) {
@@ -5503,6 +5552,18 @@
         prepareFrameLineColors(this);
       }
       if (!linesSuppressed) prepareBlackHoleLineTints(this, particles, numParticles);
+      // Choose the vertex format for this pass, even when a diagnostic
+      // renderer skips the WebGL beginFrame hook.
+      if (this.glRenderer) this.glRenderer.linePalette = null;
+      if (!linesSuppressed && numParticles >= 256 && this.glRenderer &&
+          this.glRenderer.addPaletteLine && this.glRenderer.addLine &&
+          !options.useDistanceEffect && !options.lineJitter && !this._blackHoleLineTintActive) {
+        var palette = this._linePalette || (this._linePalette = []);
+        palette[0] = this._frameLineColor1;
+        palette[1] = options.gradientEffect ? this._frameLineColor2 : this._frameLineColor1;
+        palette[2] = this._frameProximityColor;
+        this.glRenderer.linePalette = palette;
+      }
 
       if (linesSuppressed) {
         drawGatheredParticles(this, particles, numParticles);
@@ -6229,9 +6290,24 @@
     }
     for (var t = 0; t < network._touchedCells.length; t++) {
       var id = network._touchedCells[t], cell = network.grid[id];
-      for (var i = 0; i < cell.length; i++) index.owner[cell[i].index] = id;
+      cell.minX = cell.minY = Infinity;
+      cell.maxX = cell.maxY = -Infinity;
+      for (var i = 0; i < cell.length; i++) {
+        var p = cell[i];
+        index.owner[p.index] = id;
+        includeContactCenter(cell, p);
+      }
     }
     return index;
+  }
+
+  // Keep conservative bounds for the original cell owners. Impacts may
+  // push a center over a cell edge, so bounds can grow throughout a tick.
+  function includeContactCenter(cell, p) {
+    if (p.x < cell.minX) cell.minX = p.x;
+    if (p.x > cell.maxX) cell.maxX = p.x;
+    if (p.y < cell.minY) cell.minY = p.y;
+    if (p.y > cell.maxY) cell.maxY = p.y;
   }
 
   function contactBin(index, p) {
@@ -6251,12 +6327,19 @@
 
   // The coarse cell's order is ascending particle index. After each bounce
   // both centers may move, so re-query only the unvisited suffix.
-  function nextContact(index, a, bin, target, last, diameterSq) {
-    var width = index.gridWidth;
-    var x = bin % width, y = (bin - x) / width;
+  function nextContact(index, a, target, last, diameter, diameterSq) {
+    // The contact circle usually touches only one or two bins. Clamp both
+    // edges, including particles just outside the viewport. Recompute after
+    // each bounce because the center may cross a bin boundary.
+    var width = index.gridWidth, height = index.gridHeight, side = index.gridCellSize;
+    var reach = diameter + 1e-7;
+    var left = Math.max(0, Math.min(width - 1, Math.floor((a.x - reach) / side)));
+    var right = Math.max(0, Math.min(width - 1, Math.floor((a.x + reach) / side)));
+    var top = Math.max(0, Math.min(height - 1, Math.floor((a.y - reach) / side)));
+    var bottom = Math.max(0, Math.min(height - 1, Math.floor((a.y + reach) / side)));
     var best = null;
-    for (var iy = Math.max(0, y - 1); iy <= y + 1 && iy < index.gridHeight; iy++) {
-      for (var ix = Math.max(0, x - 1); ix <= x + 1 && ix < width; ix++) {
+    for (var iy = top; iy <= bottom; iy++) {
+      for (var ix = left; ix <= right; ix++) {
         var nearby = index.grid[ix + iy * width];
         for (var k = 0; k < nearby.length; k++) {
           var b = nearby[k];
@@ -6285,12 +6368,16 @@
               var start = cell === other ? i + 1 : 0;
               if (index) {
                 var a = cell[i], last = start ? a.index : -1;
+                var margin = diameter + 1e-7;
+                if (cell !== other && (a.x + margin < other.minX || a.x - margin > other.maxX ||
+                    a.y + margin < other.minY || a.y - margin > other.maxY)) continue;
                 while (index) {
-                  var bin = contactBin(index, a);
-                  var b = nextContact(index, a, bin, nx + ny * width, last, diameterSq);
+                  var b = nextContact(index, a, nx + ny * width, last, diameter, diameterSq);
                   if (!b) break;
-                  var otherBin = contactBin(index, b);
+                  var bin = contactBin(index, a), otherBin = contactBin(index, b);
                   resolveCollision(a, b, diameter, diameterSq, audio);
+                  includeContactCenter(cell, a);
+                  includeContactCenter(other, b);
                   last = b.index;
                   if (!moveContact(index, a, bin) || !moveContact(index, b, otherBin)) {
                     index = null;
@@ -6457,6 +6544,17 @@
   }
 
   function drawGatheredParticles(network, particles, numParticles) {
+    if (network.options.trails && numParticles && network._frameParticleCssColor) {
+      // Keep separate fills for overlapping translucent particles. Canvas
+      // state is shared across the pass, so set it just once.
+      var context = network.g;
+      context.fillStyle = network._frameParticleCssColor;
+      context.globalAlpha = network.options.opacity;
+      for (var j = 0; j < numParticles; j++) {
+        particles[j].h(network._frameParticleCssColor, true);
+      }
+      return;
+    }
     for (var i = 0; i < numParticles; i++) {
       var particle = particles[i];
       if (!network.options.trails && network.glRenderer && network.glRenderer.addPoint) {
@@ -6538,6 +6636,11 @@
     }
   }
 
+  function nearPointer(pointer, particle, radiusSq) {
+    var dx = pointer.x - particle.x, dy = pointer.y - particle.y;
+    return dx * dx + dy * dy < radiusSq;
+  }
+
   function interactParticles(network, particleA, particleB) {
     var options = network.options;
     var dx = particleA.x - particleB.x;
@@ -6565,6 +6668,15 @@
         emittedSegmentCount
       );
       var lineAccepted = alphaFactor >= 0;
+
+      if (lineAccepted && network.glRenderer && network.glRenderer.linePalette) {
+        var pointer = options.interactive && network.p;
+        var radiusSq = options.proximityEffectDistance * options.proximityEffectDistance;
+        network.glRenderer.addPaletteLine(particleA, particleB, alphaFactor,
+          pointer && nearPointer(pointer, particleA, radiusSq),
+          pointer && nearPointer(pointer, particleB, radiusSq));
+        lineAccepted = false;
+      }
 
       if (lineAccepted && options.useDistanceEffect) {
         var colorFactor = Math.min(distance / options.maxColorChangeDistance, 1);
@@ -6659,12 +6771,8 @@
 
       if (lineAccepted && options.interactive && network.p) {
         var proximityDistanceSq = options.proximityEffectDistance * options.proximityEffectDistance;
-        var pointerAX = network.p.x - particleA.x;
-        var pointerAY = network.p.y - particleA.y;
-        var pointerBX = network.p.x - particleB.x;
-        var pointerBY = network.p.y - particleB.y;
-        var particleANearPointer = pointerAX * pointerAX + pointerAY * pointerAY < proximityDistanceSq;
-        var particleBNearPointer = pointerBX * pointerBX + pointerBY * pointerBY < proximityDistanceSq;
+        var particleANearPointer = nearPointer(network.p, particleA, proximityDistanceSq);
+        var particleBNearPointer = nearPointer(network.p, particleB, proximityDistanceSq);
         if (network.glRenderer && network.glRenderer.addLine) {
           if (particleANearPointer) {
             glColor1 = copyRgb01WithAlpha(network._frameProximityColor, glLineColor1Scratch, alphaFactor);

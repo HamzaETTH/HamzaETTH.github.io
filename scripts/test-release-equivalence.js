@@ -68,6 +68,81 @@ async function capture(browser, url, dpr) {
       }
     }
     const renderer = pn.glRenderer, g = renderer.gl, r = renderer.gravityWellRenderer;
+    // Compare the actual rendered pixels across full-color and palette draws.
+    // Include overlapping transparent dots and transitions back out of Trails.
+    pn.setParticleCount(880);
+    pause();
+    Object.assign(o, { particleSize: 1, particleCollision: false, particleRepulsion: false,
+      particleAttraction: false, interactive: false, lineConnectionDistance: 85,
+      lineColorCycling: false, gradientEffect: false, useDistanceEffect: false,
+      gradientColor1: '#3281d4', gradientColor2: '#e25d3b', proximityEffectColor: '#98e779',
+      proximityEffectDistance: 65, particleColorCycling: false, particleColor: '#2266aa',
+      blackHoleLineColor: false, lineJitter: false, trails: false, velocity: 1,
+      opacity: 0.6, curvedDrift: false, adaptiveLineDetail: false, autoAdaptiveLineDetail: false });
+    pn.initGrid();
+    pn.p.x = 301;
+    pn.p.y = 205;
+    pn._resetSimulationClock(0);
+    pn.lineHue1 = 25;
+    pn._lineHue2Offset = 140;
+    pn._pulsePhase = 0;
+    for (let i = 0; i < pn.numParticles; i++) {
+      pn.posX[i] = (i * 159) % 970 + 10;
+      pn.posY[i] = (i * 53) % 626 + 12;
+      pn.velX[i] = i % 2 ? 0.8 : -0.3;
+      pn.velY[i] = (i % 3) * 0.15;
+      pn.sizeA[i] = 1 + i % 3;
+    }
+    pn._syncObjectsFromSoA();
+    // A multisampled backbuffer can round differently even in two runs of
+    // the same build. Compare line pixels in a single-sample RGBA8 target.
+    const fb = g.createFramebuffer(), texture = g.createTexture();
+    g.bindTexture(g.TEXTURE_2D, texture);
+    g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.NEAREST);
+    g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.drawingBufferWidth, g.drawingBufferHeight,
+      0, g.RGBA, g.UNSIGNED_BYTE, null);
+    g.bindFramebuffer(g.FRAMEBUFFER, fb);
+    g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, texture, 0);
+    if (g.checkFramebufferStatus(g.FRAMEBUFFER) !== g.FRAMEBUFFER_COMPLETE) throw Error('Invalid test target');
+    const begin = renderer.beginFrame;
+    renderer.beginFrame = function() {
+      begin.call(this);
+      g.bindFramebuffer(g.FRAMEBUFFER, fb);
+      g.clear(g.COLOR_BUFFER_BIT);
+    };
+    const frameDigests = [];
+    let clock = 0;
+    for (const [name, settings] of [
+      ['plain', {}], ['pointer', { interactive: true }],
+      ['gradient', { gradientEffect: true }], ['cycling', { lineColorCycling: true }],
+      ['distance', { useDistanceEffect: true }], ['jitter', { useDistanceEffect: false, lineJitter: true }],
+      ['trails', { trails: true, lineJitter: false }], ['resumed', { trails: false }]
+    ]) {
+      Object.assign(o, settings);
+      pn.g.clearRect(0, 0, 1001, 661);
+      pn.update(clock += 43);
+      pause();
+      const pixels = new Uint8Array(g.drawingBufferWidth * g.drawingBufferHeight * 4);
+      g.readPixels(0, 0, g.drawingBufferWidth, g.drawingBufferHeight, g.RGBA, g.UNSIGNED_BYTE, pixels);
+      const canvas = pn.g.canvas;
+      const image = o.trails ? pn.g.getImageData(0, 0, canvas.width, canvas.height).data : pixels;
+      if (g.getError() || !image.some(v => v) || (o.trails ? renderer.vertexCount : !renderer.vertexCount)) {
+        throw Error('Unexpected frame ' + name);
+      }
+      if (!pn.o.every((p, i) => p.x === pn.posX[i] && p.y === pn.posY[i] &&
+          p.velocity.x === pn.velX[i] && p.velocity.y === pn.velY[i] && p.size === pn.sizeA[i])) {
+        throw Error('Motion snapshot mismatch ' + name);
+      }
+      // Capture the entire sequence before yielding to any queued UI callbacks.
+      const lines = renderer.vertexCount / 2;
+      frameDigests.push(digest(image).then(hash => ({ name, lines, hash })));
+    }
+    renderer.beginFrame = begin;
+    g.bindFramebuffer(g.FRAMEBUFFER, null);
+    g.deleteFramebuffer(fb);
+    g.deleteTexture(texture);
+    pictures.push(...await Promise.all(frameDigests));
+    renderer.setGravityWells([], { trails: false });
     // Cold context restoration may have consumed a second set of random seeds.
     const seeds = new Float32Array(r.diagnostics.maxOrbitPoints * 3);
     for (let i = 0; i < seeds.length; i++) seeds[i] = ((i * 1640531513) >>> 0) / 4294967296;

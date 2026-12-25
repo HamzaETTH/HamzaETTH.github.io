@@ -78,13 +78,36 @@
     this._gravityCompositionActive = false;
 
     // Program for lines
-    var vsLines = "\nattribute vec2 a_position;\nattribute vec4 a_color;\nuniform vec2 u_resolution;\nvarying vec4 v_color;\nvoid main() {\n  vec2 zeroToOne = a_position / u_resolution;\n  vec2 zeroToTwo = zeroToOne * 2.0;\n  vec2 clipSpace = zeroToTwo - 1.0;\n  gl_Position = vec4(clipSpace * vec2(1.0, -1.0), 0.0, 1.0);\n  v_color = a_color;\n}\n";
+    var vsLines = `
+      attribute vec2 a_position;
+      attribute vec4 a_color;
+      uniform vec2 u_resolution;
+      uniform bool u_palette;
+      uniform vec4 u_start, u_end, u_highlight;
+      varying vec4 v_color;
+      void main() {
+        vec2 clipSpace = (a_position / u_resolution) * 2.0 - 1.0;
+        gl_Position = vec4(clipSpace * vec2(1.0, -1.0), 0.0, 1.0);
+        if (u_palette) {
+          vec3 rgb = (a_color.x > 1.5) ? u_highlight.rgb :
+            ((a_color.x > 0.5) ? u_end.rgb : u_start.rgb);
+          v_color = vec4(rgb, a_color.y);
+        } else {
+          v_color = a_color;
+        }
+      }
+    `;
     var fsLines = "\nprecision mediump float;\nvarying vec4 v_color;\nvoid main() {\n  gl_FragColor = v_color;\n}\n";
     this.programLines = createProgram(gl, vsLines, fsLines);
     this.a_position = gl.getAttribLocation(this.programLines, 'a_position');
     this.a_color = gl.getAttribLocation(this.programLines, 'a_color');
     this.u_resolution = gl.getUniformLocation(this.programLines, 'u_resolution');
 
+    this.u_palette = gl.getUniformLocation(this.programLines, 'u_palette');
+    this.u_start = gl.getUniformLocation(this.programLines, 'u_start');
+    this.u_end = gl.getUniformLocation(this.programLines, 'u_end');
+    this.u_highlight = gl.getUniformLocation(this.programLines, 'u_highlight');
+    this.linePalette = null;
     this.positionBuffer = gl.createBuffer();
     this.colorBuffer = gl.createBuffer();
 
@@ -147,7 +170,7 @@
     this.positions = newPositions;
 
     var newColors = new Float32Array(this.maxLines * 2 * 4);
-    newColors.set(this.colors.subarray(0, this.vertexCount * 4));
+    newColors.set(this.colors.subarray(0, this.vertexCount * (this.linePalette ? 2 : 4)));
     this.colors = newColors;
   };
 
@@ -213,6 +236,7 @@
       this._lowLineFrames = 0;
     }
     this.vertexCount = 0;
+    this.linePalette = null;
     this._gravityCompositionActive = false;
     if (this.gravityWells.length && this.gravityWellRenderer && !this.gravityWellRenderer.failed) {
       this._gravityCompositionActive = this.gravityWellRenderer.beginScene();
@@ -236,22 +260,36 @@
     this.pointCount = 0;
   };
 
-  // color1/2 are arrays [r,g,b,a] with 0..1 floats
+  // In ordinary gradients every vertex takes its RGB from one of three
+  // frame colors. Send only its palette index and full precision opacity.
+  ParticleRendererGL.prototype.addPaletteLine = function(a, b, alpha, nearA, nearB) {
+    this.ensureCapacity(1);
+    var offset = this.vertexCount * 2;
+    var positions = this.positions, colors = this.colors;
+    positions[offset] = a.x * this.dpr;
+    positions[offset + 1] = a.y * this.dpr;
+    positions[offset + 2] = b.x * this.dpr;
+    positions[offset + 3] = b.y * this.dpr;
+    colors[offset] = nearA ? 2 : 0;
+    colors[offset + 1] = alpha;
+    colors[offset + 2] = nearB ? 2 : 1;
+    colors[offset + 3] = alpha;
+    this.vertexCount += 2;
+  };
+
   ParticleRendererGL.prototype.addLine = function(x1, y1, color1, x2, y2, color2) {
     if (!this.gl) return;
     this.ensureCapacity(1);
     var pv = this.vertexCount * 2;
-    var cv = this.vertexCount * 4;
-    // v0
-    this.positions[pv + 0] = x1 * this.dpr;
+    this.positions[pv] = x1 * this.dpr;
     this.positions[pv + 1] = y1 * this.dpr;
-    this.colors[cv + 0] = color1[0];
+    this.positions[pv + 2] = x2 * this.dpr;
+    this.positions[pv + 3] = y2 * this.dpr;
+    var cv = this.vertexCount * 4;
+    this.colors[cv] = color1[0];
     this.colors[cv + 1] = color1[1];
     this.colors[cv + 2] = color1[2];
     this.colors[cv + 3] = color1[3];
-    // v1
-    this.positions[pv + 2] = x2 * this.dpr;
-    this.positions[pv + 3] = y2 * this.dpr;
     this.colors[cv + 4] = color2[0];
     this.colors[cv + 5] = color2[1];
     this.colors[cv + 6] = color2[2];
@@ -286,14 +324,21 @@
     if (this.vertexCount > 0 && !this.gravityWellTrails) {
       gl.useProgram(this.programLines);
       gl.uniform2f(this.u_resolution, this.canvas.width, this.canvas.height);
+      var components = this.linePalette ? 2 : 4;
+      gl.uniform1i(this.u_palette, this.linePalette ? 1 : 0);
+      if (this.linePalette) {
+        gl.uniform4fv(this.u_start, this.linePalette[0]);
+        gl.uniform4fv(this.u_end, this.linePalette[1]);
+        gl.uniform4fv(this.u_highlight, this.linePalette[2]);
+      }
       gl.bindBuffer(gl.ARRAY_BUFFER, this.positionBuffer);
       gl.bufferData(gl.ARRAY_BUFFER, this.positions.subarray(0, this.vertexCount * 2), gl.DYNAMIC_DRAW);
       gl.enableVertexAttribArray(this.a_position);
       gl.vertexAttribPointer(this.a_position, 2, gl.FLOAT, false, 0, 0);
       gl.bindBuffer(gl.ARRAY_BUFFER, this.colorBuffer);
-      gl.bufferData(gl.ARRAY_BUFFER, this.colors.subarray(0, this.vertexCount * 4), gl.DYNAMIC_DRAW);
+      gl.bufferData(gl.ARRAY_BUFFER, this.colors.subarray(0, this.vertexCount * components), gl.DYNAMIC_DRAW);
       gl.enableVertexAttribArray(this.a_color);
-      gl.vertexAttribPointer(this.a_color, 4, gl.FLOAT, false, 0, 0);
+      gl.vertexAttribPointer(this.a_color, components, gl.FLOAT, false, 0, 0);
       gl.drawArrays(gl.LINES, 0, this.vertexCount);
     }
 

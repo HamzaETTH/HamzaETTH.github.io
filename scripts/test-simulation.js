@@ -118,6 +118,32 @@ const assert = require('node:assert/strict');
       reset(pn.i.size.width + pn.sizeA[0] - 0.5);
       frame(25);
       check(gl.pointPositions[0] < 1, 'interpolated across wrap');
+      // The extra quality step is reserved for sustained high refresh.
+      // Manual overrides and a normal 60 Hz display keep the old policy.
+      pn.setParticleCount(48);
+      pause();
+      for (const [hz, manual] of [[60, false], [120, false], [144, false], [120, true]]) {
+        let ts = performance.now();
+        pn._adaptiveLineDetailController.reset(ts);
+        Object.assign(o, { adaptiveLineDetail: true, autoAdaptiveLineDetail: true });
+        if (manual) pn._adaptiveLineDetailController.noteManualChange(true);
+        pn._lineDetailQualityIndex = 0;
+        pn._lineDetailStartupTime = ts - 3100;
+        pn._resetSimulationClock(ts);
+        const phase = (rate, seconds) => {
+          for (let i = 0; i < seconds * rate; i++) {
+            pn.posX.fill(40);
+            pn.posY.fill(40);
+            pn.velX.fill(0);
+            pn.velY.fill(0);
+            frame(ts += 1000 / rate);
+          }
+          return pn._lineDetailQualityIndex;
+        };
+        check(phase(hz, 1.2) === 0, 'unexpected initial quality at ' + hz);
+        check(phase(60, 1.3) === (hz > 60 && !manual ? 1 : 0), 'quality fallback at ' + hz);
+        check(phase(hz, 3.3) === 0, 'quality did not recover at ' + hz);
+      }
       check(!gl.gl.isContextLost() && !gl.gl.getError(), 'WebGL failure');
       pn.destroy();
       check(!pn._prevX && !pn._prevY && !pn._neighborHeads && !pn._neighborNext, 'retained scratch arrays');

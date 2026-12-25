@@ -67,11 +67,12 @@ async function runScenario(browser, dpr, screenshot) {
     const renderer = pn.glRenderer;
     const proximity = pn._frameProximityColor;
     const vertices = [];
+    const palette = renderer.linePalette && [renderer.u_start, renderer.u_end, renderer.u_highlight]
+      .map(location => renderer.gl.getUniform(renderer.programLines, location));
     for (let vertex = 0; vertex < renderer.vertexCount; vertex++) {
-      const colorOffset = vertex * 4;
-      if (Math.abs(renderer.colors[colorOffset] - proximity[0]) > 0.001 ||
-          Math.abs(renderer.colors[colorOffset + 1] - proximity[1]) > 0.001 ||
-          Math.abs(renderer.colors[colorOffset + 2] - proximity[2]) > 0.001) continue;
+      const color = palette ? palette[renderer.colors[vertex * 2]]
+        : renderer.colors.subarray(vertex * 4, vertex * 4 + 3);
+      if (!color || [0, 1, 2].some(i => Math.abs(color[i] - proximity[i]) > 0.001)) continue;
       const positionOffset = vertex * 2;
       vertices.push({
         x: renderer.positions[positionOffset] / renderer.dpr,
