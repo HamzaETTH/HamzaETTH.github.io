@@ -74,14 +74,21 @@ async function main() {
 
       const config = window.ParticleNetworkConfig;
       const configContract = {
-        defaultEnabled: config.DEFAULT_CONFIG.autoAdaptiveLineDetail === true,
-        runtimeDefaultEnabled: config.createRuntimeConfig({}, value => value, value => value).autoAdaptiveLineDetail === true,
+        defaultOff: config.DEFAULT_CONFIG.autoAdaptiveLineDetail === false,
+        runtimeDefaultOff: config.createRuntimeConfig({}, value => value, value => value).autoAdaptiveLineDetail === false,
         runtimeOptOut: config.createRuntimeConfig(
           { autoAdaptiveLineDetail: false }, value => value, value => value
         ).autoAdaptiveLineDetail === false,
-        networkDefaultEnabled: pn.options.autoAdaptiveLineDetail === true
+        networkDefaultOff: !pn.options.autoAdaptiveLineDetail && !pn.options.adaptiveLineDetail
       };
 
+      reset();
+      controller.observePairWork(5000000);
+      sampleSecond(10);
+      sampleSecond(10);
+      sampleSecond(10);
+      configContract.staysOff = !pn.options.adaptiveLineDetail && !controller.getState().autoOwned;
+      pn.options.autoAdaptiveLineDetail = true;
       controller.reset(now);
       setActive(true);
       controller.recordFrame(now);
@@ -321,8 +328,8 @@ async function main() {
         evidence.recovered.toastCalls.length === evidence.enabledBeforePane.toastCalls.length,
       repeatedCycleWorks: evidence.repeatedEnable.enabled && evidence.repeatedEnable.paneValue &&
         evidence.repeatedEnable.toastCalls.length === evidence.enabledBeforePane.toastCalls.length + 1,
-      mobileInitialEnableIsNeverAutoDisabled: evidence.mobileInitial.initialEnabled &&
-        evidence.mobileInitial.afterHighFps && !evidence.mobileInitial.state.autoOwned &&
+      mobileFullDetailByDefault: !evidence.mobileInitial.initialEnabled &&
+        !evidence.mobileInitial.afterHighFps && !evidence.mobileInitial.state.autoOwned &&
         !evidence.mobileInitial.state.manualOverride,
       manualEnableNeverAutoDisables: evidence.manualEnable.enabled && evidence.manualEnable.paneValue &&
         evidence.manualEnable.state.manualOverride && !evidence.manualEnable.state.autoOwned,

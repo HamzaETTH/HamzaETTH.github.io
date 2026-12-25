@@ -92,7 +92,7 @@
 
     // Performance options
     performanceOverlay: false,
-    autoAdaptiveLineDetail: true,
+    autoAdaptiveLineDetail: false,
 
     // Physics/boundary
     boundaryMode: 'bounce',
@@ -183,15 +183,6 @@
 
   function createRuntimeConfig(userOptions = {}, setVelocity, normalizeDensity) {
     const cfg = createConfig(userOptions);
-    const hasExplicitAdaptiveLineDetail = typeof userOptions.adaptiveLineDetail === 'boolean';
-    let adaptiveLineDetail = hasExplicitAdaptiveLineDetail
-      ? userOptions.adaptiveLineDetail
-      : cfg.adaptiveLineDetail === true;
-    if (!hasExplicitAdaptiveLineDetail && typeof window.matchMedia === 'function') {
-      try {
-        adaptiveLineDetail = window.matchMedia('(hover: none) and (pointer: coarse)').matches;
-      } catch (_) {}
-    }
     return {
       background: cfg.background || "#000000",
       particleColor: cfg.particleColor || "#fff",
@@ -229,11 +220,11 @@
       particleRepulsionForce: cfg.particleRepulsionForce != null ? cfg.particleRepulsionForce : 5,
       particleAttractionForce: cfg.particleAttractionForce != null ? cfg.particleAttractionForce : 5,
       lineConnectionDistance: cfg.lineConnectionDistance != null ? cfg.lineConnectionDistance : 120,
-      adaptiveLineDetail,
+      adaptiveLineDetail: cfg.adaptiveLineDetail === true,
       cellularLineClusters: cfg.cellularLineClusters === true,
       blackHoleLineColor: cfg.blackHoleLineColor === true,
       performanceOverlay: cfg.performanceOverlay != null ? cfg.performanceOverlay : false,
-      autoAdaptiveLineDetail: cfg.autoAdaptiveLineDetail !== false,
+      autoAdaptiveLineDetail: cfg.autoAdaptiveLineDetail === true,
       randomizeDistanceColors: cfg.randomizeDistanceColors != null ? cfg.randomizeDistanceColors : false,
       distanceColorCyclingSpeed: cfg.distanceColorCyclingSpeed != null
         ? cfg.distanceColorCyclingSpeed

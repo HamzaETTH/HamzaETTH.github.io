@@ -425,7 +425,7 @@ function buildParamsFromNetwork(pn) {
 
     // Perf
     performanceOverlay: !!o.performanceOverlay,
-    autoAdaptiveLineDetail: o.autoAdaptiveLineDetail !== false,
+    autoAdaptiveLineDetail: o.autoAdaptiveLineDetail === true,
 
     // Trails
     trails: !!o.trails,
@@ -480,6 +480,8 @@ async function buildPane() {
   const adaptiveLineDetailController = pn._adaptiveLineDetailController;
   // Snapshot current as reset baseline rather than global defaults
   const DEFAULTS = { ...PARAMS, collisionSound: false };
+  // A speed shortcut can run before the lazy panel is created.
+  if (Number.isFinite(pn._initialControlSpeed)) DEFAULTS.speed = pn._initialControlSpeed;
   if (adaptiveLineDetailController) {
     DEFAULTS.adaptiveLineDetail = adaptiveLineDetailController.initialAdaptiveLineDetail;
   }
@@ -634,11 +636,19 @@ async function buildPane() {
   mainBg.addBinding(PARAMS, 'background', { view: 'color', label: 'Background' }).on('change', () => applyParamsToNetwork(pn, PARAMS));
   // Lines (core)
   const mainLines = main.addFolder({ title: 'Lines', expanded: true });
+  const bindAutoDetail = mainLines.addBinding(PARAMS, 'autoAdaptiveLineDetail', { label: 'Auto Line Detail' })
+    .on('change', () => {
+      if (PARAMS.autoAdaptiveLineDetail) adaptiveLineDetailController?.reset();
+      applyParamsToNetwork(pn, PARAMS);
+    });
+  bindAutoDetail.element.title = 'Adjust line detail automatically in crowded scenes. Leave off to choose detail yourself.';
   const bindAdaptiveLineDetail = mainLines.addBinding(PARAMS, 'adaptiveLineDetail', { label: 'Adaptive Line Detail' })
     .on('change', () => {
       if (adaptiveLineDetailController) {
         if (!adaptiveLineDetailController.isSyncingBindings()) {
           adaptiveLineDetailController.noteManualChange(PARAMS.adaptiveLineDetail);
+          PARAMS.autoAdaptiveLineDetail = false;
+          bindAutoDetail.refresh();
         }
       }
       applyParamsToNetwork(pn, PARAMS);
@@ -1431,6 +1441,10 @@ async function buildPane() {
     const context = {
       particleInstance: pn,
       params: PARAMS,
+      refreshSpeed: () => {
+        refreshingGravityWellControls = true;
+        try { bindSpeed.refresh(); } finally { refreshingGravityWellControls = false; }
+      },
       pane: pane,
       container: container,
       applyParamsToNetwork: applyParamsToNetwork,
@@ -1569,6 +1583,7 @@ function registerBootstrapHotkeys() {
   }
 
   const params = buildParamsFromNetwork(pn);
+  pn._initialControlSpeed = params.speed;
   installAutoAdaptiveLineDetail(pn, params);
   installVisibilityLifecycle(pn);
   manager.setContext({
@@ -1593,6 +1608,21 @@ function registerBootstrapHotkeys() {
   manager.register('v', (context, event) => handlePasteSelectionHotkey(pn, event), 'Paste Selection (Ctrl+V)', { preventDefault: false });
   manager.register('z', (context, event) => handleUndoSelectionHotkey(pn, event), 'Undo Paste or Deletion (Ctrl+Z)', { preventDefault: false });
   manager.register('a', (context, event) => handleSelectAllHotkey(pn, event), 'Select All (Ctrl+A) / Hold to Gather', { preventDefault: false });
+  // Use event.key so Shift+= and the number pad share the same handler.
+  // HotkeyManager leaves browser zoom and editable fields alone.
+  let speedToast;
+  function changeSpeed(context, event) {
+    const step = event.key === '+' ? 10 : -10;
+    const speed = Math.max(0, Math.min(200, Math.round(pn.options.velocity * 100) + step)) / 100;
+    if (event.repeat && pn.options.velocity === speed) return;
+    context.params.speed = speed;
+    applyPhysicsParamsToNetwork(pn, { speed });
+    context.refreshSpeed?.();
+    speedToast?.remove();
+    speedToast = manager.showToast('Speed ' + speed.toFixed(2), { duration: 1000 });
+  }
+  manager.register('+', changeSpeed, 'Increase Particle Speed');
+  manager.register('-', changeSpeed, 'Decrease Particle Speed');
   manager.register('s', (context, event) => {
     if (event.repeat || event.shiftKey) return;
     if (!pn.options.particleCollision) {

@@ -33,6 +33,8 @@ Run `rtk node scripts/test-simulation.js <url>` for physics and line limits. Use
 
 - **M key**: Cycle through color differentiation methods
 - **P key**: Toggle performance overlay
+- **+** and **-** change particle speed by 0.10 between 0 and 2, including the number pad. On keyboards with a shared equals key, press **Shift + =** for plus. Use the Speed slider for finer adjustments. Browser zoom shortcuts keep working.
+- **Controls → Main → Lines** starts with **Adaptive Line Detail** and **Auto Line Detail** off on both desktop and mobile. Choose Adaptive to limit detail yourself or Auto to let the engine respond to dense scenes and frame rate. Turning Adaptive on or off manually turns Auto off.
 - **S** toggles collision sound after you enable **Controls → Main → Particles → Particle Collision**. You can also use **Collision Sound (S)** in the same panel. Sound starts off and switches off when you disable collisions or reset physics.
 - **UI Panel**: Access detailed configuration options
 - **Controls → Wells → Browse Presets**: Search 60 well arrangements, including wide scattered fields and distributed traps; apply with Undo, then adjust spacing, rotation, and strength. See the [preset library guide](docs/gravity-well-presets.md).
@@ -79,11 +81,11 @@ The project implements sophisticated color theory with multiple algorithms:
 
 Desktop starts with 1,000 particles. During the opening burst, the renderer samples connections between nearby particles and gradually restores full detail as the title fades. Trails skips line generation while keeping physics active. A resize preserves the current particle count and selection. If WebGL loses its context, Canvas 2D keeps drawing while WebGL recovers.
 
-Physics runs at 60 ticks per second with interpolated drawing. In dense scenes, automatic line detail checks a limited subset of potential links while forces and collisions still use the full neighborhood. Turn adaptive detail off manually to draw all eligible links. Oversized WebGL line arrays shrink after at least three seconds and 30 frames of low use.
+Physics runs at 60 ticks per second with interpolated drawing. The default draws every eligible link after the opening burst. Large scenes can draw millions of lines per frame. Optional automatic line detail samples links while forces and collisions still use the full neighborhood. Oversized WebGL line arrays shrink after at least three seconds and 30 frames of low use.
 
 Fira Code Latin 400 ships locally from [Fontsource](https://fontsource.org/fonts/fira-code) with its [license](fonts/FiraCode-OFL.txt). Analytics loads independently of the simulation.
 
-Run `rtk node scripts/test-site-regressions.js <url>` to check startup, shortcuts, resizing, rendering recovery and collisions in headless Edge. For a side-by-side comparison of the first 1.5 seconds, use `rtk node scripts/benchmark-startup.js <baseline-url> <candidate-url>`. See [the performance log](OPTIMIZATION.md) for measurements.
+Run `rtk node scripts/test-site-regressions.js <url>` to check startup, shortcuts, resizing, rendering recovery and collisions in headless Edge. For a side-by-side comparison of the first 1.5 seconds, use `rtk node scripts/benchmark-startup.js <baseline-url> <candidate-url>`. Run `rtk node scripts/test-speed-hotkeys.js <url>` to check both speed keys, the panel, reset and line defaults. See [the performance log](OPTIMIZATION.md) for measurements.
 
 - **WebGL rendering** for hardware acceleration
 - **Efficient particle management** with spatial partitioning

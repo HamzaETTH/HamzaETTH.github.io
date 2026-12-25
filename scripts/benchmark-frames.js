@@ -4,7 +4,7 @@
 const { chromium } = require('playwright');
 const fs = require('node:fs');
 const [mode, output, a, b, repeats = '3'] = process.argv.slice(2);
-const modes = ['contacts', 'motion', 'colors', 'trails', 'cadence', 'live'];
+const modes = ['contacts', 'motion', 'colors', 'trails', 'cadence', 'live', 'defaults'];
 if ((!modes.includes(mode) && mode !== 'all') || !a || !b || !Number.isInteger(+repeats) || +repeats < 1) {
   throw Error('Expected all|' + modes.join('|') + ' output.json beforeUrl afterUrl [trials]');
 }
@@ -136,7 +136,9 @@ async function sample(browser, url, trial, mode) {
         rows.push({ metric: 'simulated Hz', count: hz, initial, slowed, recovered });
       }
     }
-    if (run('live')) {
+    if (run('live') || mode === 'defaults') {
+      const defaults = mode === 'defaults';
+      const automatic = defaults ? pn.options.autoAdaptiveLineDetail : true;
       const update = pn.update;
       const times = [], durations = [], lines = [];
       pn.update = function(ts) {
@@ -146,8 +148,10 @@ async function sample(browser, url, trial, mode) {
         times.push(ts);
         lines.push(renderer.vertexCount / 2);
       };
-      for (const [count, collision] of [[1000, false], [15000, false], [15000, true]]) {
-        reset(count, { autoAdaptiveLineDetail: true, particleCollision: collision });
+      const scenes = [[1000, false], [15000, false], [15000, true]];
+      if (defaults) scenes.splice(1, 0, [5000, false]);
+      for (const [count, collision] of scenes) {
+        reset(count, { autoAdaptiveLineDetail: automatic, particleCollision: collision });
         pn._ensureAnimationLoop();
         await new Promise(r => setTimeout(r, 2600));
         times.length = durations.length = lines.length = 0;
@@ -158,7 +162,7 @@ async function sample(browser, url, trial, mode) {
         rows.push({ metric: collision ? 'live collisions' : 'live', count,
           fps: +(gaps.length * 1000 / (times.at(-1) - times[0])).toFixed(2),
           p95Gap: quantile(gaps, .95), ms: quantile(durations, .5), p95: quantile(durations, .95),
-          lines: quantile(lines, .5), frames: times.length });
+          lines: quantile(lines, .5), frames: times.length, automatic, adaptive: pn.options.adaptiveLineDetail });
       }
     }
     if (gl.isContextLost() || gl.getError()) throw Error('WebGL error');
@@ -193,7 +197,7 @@ async function blank(browser) {
     const result = { version: browser.version(), mode, runs: [] };
     for (let trial = 1; trial <= +repeats; trial++) {
       for (const build of a === b ? [0] : trial % 2 ? [0, 1] : [1, 0]) {
-        const reference = ['live', 'all'].includes(mode) ? await blank(browser) : undefined;
+        const reference = ['live', 'all', 'defaults'].includes(mode) ? await blank(browser) : undefined;
         const rows = await sample(browser, [a, b][build], trial, mode);
         result.runs.push({ trial, build, reference, rows });
         fs.writeFileSync(output, JSON.stringify(result, null, 2) + '\n');

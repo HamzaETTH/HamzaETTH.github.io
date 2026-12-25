@@ -96,9 +96,9 @@
     // Ignore if typing in input/textarea/contenteditable
     const tagName = target.tagName;
     if (event.isComposing) return true;
-    // Allow S immediately after clicking a checkbox in Controls.
+    // Keep non-text shortcuts usable after clicking a Controls checkbox.
     if (tagName === 'INPUT' && target.type === 'checkbox' &&
-        event.key.toLowerCase() === 's' && target.closest('#tp-container')) return false;
+        ['s', '+', '-'].includes(event.key.toLowerCase()) && target.closest('#tp-container')) return false;
     if (tagName === 'INPUT' || tagName === 'SELECT') return true;
     if (tagName === 'TEXTAREA') return true;
     if (target.isContentEditable) return true;
@@ -312,6 +312,7 @@
 
     document.body.appendChild(toast);
     this.removeLater(toast, duration);
+    return toast;
   };
 
   HotkeyManager.prototype.destroy = function() {

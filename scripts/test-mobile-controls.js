@@ -889,10 +889,10 @@ async function runPalette(page, screenshotDir) {
     };
   });
   assert.deepStrictEqual(adaptiveDefaults, {
-    phoneDefault: true,
+    phoneDefault: false,
     phoneExplicitFalse: false,
     phoneExplicitTrue: true,
-    liveValue: true
+    liveValue: false
   });
 
   await page.evaluate(() => window.particleInstance.clearGravityWells());
@@ -1324,8 +1324,8 @@ async function runPalette(page, screenshotDir) {
       fontSize: labelStyle ? parseFloat(labelStyle.fontSize) : 0
     };
   });
-  assert.strictEqual(mobilePaneAdaptive.runtime, true);
-  assert.strictEqual(mobilePaneAdaptive.pane, true);
+  assert.strictEqual(mobilePaneAdaptive.runtime, false);
+  assert.strictEqual(mobilePaneAdaptive.pane, false);
   assert.strictEqual(mobilePaneAdaptive.hasLabel, true);
 	assert.strictEqual(mobilePaneAdaptive.paneTop, 12, 'the settings panel should be at the top-left');
 	assert.strictEqual(mobilePaneAdaptive.paneLeft, 12, 'the settings panel should be at the top-left');
