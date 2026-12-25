@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <meta name="theme-color" content="#000000" />
     <title>Hamza E</title>
-    <link href="./css/style.css" rel="stylesheet" />
+    <link href="./css/style.min.css?v=c9a660b9aa25" rel="stylesheet" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="icon" href="/favicon.ico" type="image/x-icon" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
@@ -53,18 +53,9 @@
         </div>
       </section>
     </main>
-    <!-- Load modules in the right order -->
-    <script src="./js/Config.js" defer></script>
-    <script src="./js/ColorUtils.js" defer></script>
-    <script src="./js/PerformanceMonitor.js" defer></script>
-    <script src="./js/ParticleRenderer.js" defer></script>
-    <script src="./js/GravityWellRendererGL.js" defer></script>
-    <script src="./js/ParticleRendererGL.js" defer></script>
-    <script src="./js/ParticleLifecycle.js" defer></script>
-    <script src="./js/GravityWellPresets.js" defer></script>
-    <script src="./js/ParticleNetwork.js" defer></script>
-    <script src="./js/Benchmark.js" defer></script>
-    <script src="./js/HotkeyManager.js" defer></script>
-    <script type="module" src="./js/ui/pane.js"></script>
+    <!-- runtime -->
+    <script src="./js/dist/core.min.js?v=e7973b617804" defer></script>
+    <script type="module" src="./js/dist/pane.min.js?v=d454a77d1e29"></script>
+    <!-- /runtime -->
   </body>
 </html>

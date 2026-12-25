@@ -237,7 +237,7 @@ async function main() {
       const page = await context.newPage();
       page.on('pageerror', error => result.browserErrors.push(String(error)));
       await page.goto(url, { waitUntil: 'domcontentloaded' });
-      await page.waitForFunction(() => window.particleInstance && window.GravityWellPresets);
+      await page.waitForFunction(async () => window.particleInstance && (window.GravityWellPresets || await window.loadGravityWellPresets?.()));
       const presets = await page.evaluate(() => window.GravityWellPresets.presets.map(preset => ({ id: preset.id, trap: preset.trap })));
       for (const id of expectedTraps) {
         assert(presets.some(preset => preset.id === id && preset.trap === true), `Missing trap metadata: ${id}`);

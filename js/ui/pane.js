@@ -4,7 +4,32 @@ import { setCollisionSound } from './collisionAudio.js';
 import { mountMobileControls } from './mobileControls.js';
 import { createGravityWellPresetBrowser } from './gravityWellPresetBrowser.js';
 
-const TWEAKPANE_URL = 'https://cdn.jsdelivr.net/npm/tweakpane@4.0.5/dist/tweakpane.min.js';
+// Module imports are cached by the browser. Tests can load the same tools
+// without showing Controls or launching a live benchmark.
+const TWEAKPANE_URL = '../vendor/tweakpane-4.0.5.min.js';
+window.loadParticleBenchmark = async () => {
+  await import('../Benchmark.js');
+  return window.BenchmarkSystem;
+};
+window.loadGravityWellPresets = async () => {
+  await import('../GravityWellPresets.js');
+  return window.GravityWellPresets;
+};
+
+async function startBenchmark(pn) {
+  try {
+    if (!window._benchmarkRunner) {
+      const Benchmark = await window.loadParticleBenchmark();
+      if (pn !== window.particleInstance || pn._destroyed || window._benchmarkRunner) return;
+      window._benchmarkRunner = new Benchmark(pn);
+    }
+    await window._benchmarkRunner.start();
+  } catch (error) {
+    console.error('Benchmark unavailable', error);
+    window.hotkeyManager?.showToast('Benchmark unavailable');
+  }
+}
+
 const PARTICLE_FORCE_SLIDER_STEP = 0.05;
 const PARTICLE_FORCE_RECOMMENDED_MIN = 1.5;
 const PARTICLE_FORCE_RECOMMENDED_MAX = 5;
@@ -440,7 +465,7 @@ async function buildPane() {
   const pn = window.particleInstance;
   const generation = lifecycleGeneration;
   if (!pn || pn._destroyed) return null;
-  const { Pane } = await import(TWEAKPANE_URL);
+  const [{ Pane }] = await Promise.all([import(TWEAKPANE_URL), window.loadGravityWellPresets()]);
   if (generation !== lifecycleGeneration || pn !== window.particleInstance || pn._destroyed) return null;
 
   // Color methods array (shared by hotkey handler and randomize function)
@@ -1397,17 +1422,8 @@ async function buildPane() {
       window.hotkeyManager.showToast(`Color Method: ${PARAMS.colorDifferentiationMethod}`, { duration: 2000 });
     },
 
-    // B - Benchmark
-    handleBenchmark: function(context) {
-      if (window.BenchmarkSystem && window.particleInstance) {
-        if (!window._benchmarkRunner) {
-          window._benchmarkRunner = new window.BenchmarkSystem(window.particleInstance);
-        }
-        window._benchmarkRunner.start();
-      } else {
-        console.warn("Benchmark system not loaded or particle instance missing");
-      }
-    }
+    // Shift+B runs the benchmark after the first module load.
+    handleBenchmark: () => startBenchmark(pn)
   };
 
   // Register all hotkeys with HotkeyManager
@@ -1615,9 +1631,7 @@ function registerBootstrapHotkeys() {
       pn.beginGravityWellPlacement('black', true);
       return;
     }
-    if (!window.BenchmarkSystem) return;
-    if (!window._benchmarkRunner) window._benchmarkRunner = new window.BenchmarkSystem(pn);
-    window._benchmarkRunner.start();
+    startBenchmark(pn);
   }, 'Add Black Hole (Shift+B Benchmark)');
   manager.register('w', () => pn.beginGravityWellPlacement('white', true), 'Add White Hole');
   manager.register('i', (context, event) => {

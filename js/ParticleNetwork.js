@@ -5214,10 +5214,29 @@
       var options = this.options;
       var forces = options.particleRepulsion || options.particleAttraction;
       if (!forces && !options.particleCollision) return;
-      if (!grid) grid = populateParticleGrid(this, this.o, this.numParticles);
-      if (forces) interactParticleForcesInGrid(this, grid, this.gridWidth, this.gridHeight);
+      // The visual radius can be 120px while a force reaches only 1px.
+      // Use a separate grid only when it substantially reduces candidate pairs.
+      var side = Math.max(16, options.particleInteractionDistance,
+        Math.ceil(Math.max(this.i.size.width, this.i.size.height) / 256));
+      var small = forces && this.numParticles >= 800 && side <= this.gridCellSize * 0.6;
+      if (!grid && (options.particleCollision || !small)) {
+        grid = populateParticleGrid(this, this.o, this.numParticles);
+      }
+      if (small) {
+        var forceGrid = this._forceGrid || (this._forceGrid = {});
+        forceGrid.gridCellSize = side;
+        forceGrid.gridWidth = Math.ceil(this.i.size.width / side);
+        forceGrid.gridHeight = Math.ceil(this.i.size.height / side);
+        forceGrid.gridSize = forceGrid.gridWidth * forceGrid.gridHeight;
+        populateParticleGrid(forceGrid, this.o, this.numParticles);
+        interactParticleForcesInGrid(this, forceGrid.grid, forceGrid.gridWidth, forceGrid.gridHeight);
+      } else if (forces) {
+        interactParticleForcesInGrid(this, grid, this.gridWidth, this.gridHeight);
+      }
       if (options.particleCollision) {
-        resolveGridCollisions(grid, this.gridWidth, this.gridHeight, 2 * (options.particleSize || 2), this._collisionAudio);
+        var diameter = 2 * (options.particleSize || 2);
+        resolveGridCollisions(grid, this.gridWidth, this.gridHeight, diameter, this._collisionAudio,
+          collisionIndex(this, diameter));
       }
       for (var i = 0; i < this.numParticles; i++) {
         var p = this.o[i];
@@ -5736,6 +5755,7 @@
     }),
     // Initialize Structure-of-Arrays buffers from current object particles (excluding interactive pointer)
     (b.prototype._initSoAFromObjects = function(count) {
+      this._collisionIndex = this._forceGrid = null;
       this._canInterpolate = false;
       this.numParticles = count|0;
       var n = this.numParticles;
@@ -6184,9 +6204,74 @@
     b
   );
 
+  // The line grid fixes the traversal order. A second, finer index only
+  // removes impossible contacts. Reordering contacts changes chain reactions.
+  function collisionIndex(network, diameter) {
+    if (network.numParticles < 3000 || network.gridCellSize < 3 * diameter) return null;
+    if (predictParticlePairWork(network.grid, network.gridWidth, network.gridHeight) < 500000) return null;
+    var size = network.i.size;
+    var side = Math.max(8, diameter, Math.ceil(Math.max(size.width, size.height) / 320));
+    var cols = Math.ceil(size.width / side), rows = Math.ceil(size.height / side);
+    if (!cols || !rows || side >= network.gridCellSize / 2) return null;
+    var index = network._collisionIndex || (network._collisionIndex = {});
+    index.gridWidth = cols;
+    index.gridHeight = rows;
+    index.gridSize = cols * rows;
+    index.gridCellSize = side;
+    var bins = populateParticleGrid(index, network.o, network.numParticles);
+    // Clumps are faster with the original linear scan. Cap the work done
+    // while looking for the next contact, even during a gather.
+    for (var c = 0; c < index._touchedCells.length; c++) {
+      if (bins[index._touchedCells[c]].length > 32) return null;
+    }
+    if (!index.owner || index.owner.length < network.numParticles) {
+      index.owner = new Int32Array(network.numParticles);
+    }
+    for (var t = 0; t < network._touchedCells.length; t++) {
+      var id = network._touchedCells[t], cell = network.grid[id];
+      for (var i = 0; i < cell.length; i++) index.owner[cell[i].index] = id;
+    }
+    return index;
+  }
+
+  function contactBin(index, p) {
+    var x = Math.max(0, Math.min(index.gridWidth - 1, Math.floor(p.x / index.gridCellSize)));
+    var y = Math.max(0, Math.min(index.gridHeight - 1, Math.floor(p.y / index.gridCellSize)));
+    return x + y * index.gridWidth;
+  }
+
+  function moveContact(index, particle, oldBin) {
+    var bin = contactBin(index, particle);
+    if (oldBin === bin) return true;
+    var previous = index.grid[oldBin], next = index.grid[bin];
+    previous.splice(previous.indexOf(particle), 1);
+    if (!next.length) index._touchedCells.push(bin);
+    return next.push(particle) <= 32;
+  }
+
+  // The coarse cell's order is ascending particle index. After each bounce
+  // both centers may move, so re-query only the unvisited suffix.
+  function nextContact(index, a, bin, target, last, diameterSq) {
+    var width = index.gridWidth;
+    var x = bin % width, y = (bin - x) / width;
+    var best = null;
+    for (var iy = Math.max(0, y - 1); iy <= y + 1 && iy < index.gridHeight; iy++) {
+      for (var ix = Math.max(0, x - 1); ix <= x + 1 && ix < width; ix++) {
+        var nearby = index.grid[ix + iy * width];
+        for (var k = 0; k < nearby.length; k++) {
+          var b = nearby[k];
+          if (b.index <= last || index.owner[b.index] !== target || (best && b.index >= best.index)) continue;
+          var dx = b.x - a.x, dy = b.y - a.y;
+          if (dx * dx + dy * dy <= diameterSq) best = b;
+        }
+      }
+    }
+    return best;
+  }
+
   // The grid cell is at least one diameter wide. Visit each pair once,
   // including the four forward neighbors across edges and corners.
-  function resolveGridCollisions(grid, width, height, diameter, audio) {
+  function resolveGridCollisions(grid, width, height, diameter, audio, index) {
     var diameterSq = diameter * diameter;
     for (var x = 0; x < width; x++) {
       for (var y = 0; y < height; y++) {
@@ -6197,7 +6282,24 @@
             var other = grid[nx + ny * width];
             if (!other.length) continue;
             for (var i = 0; i < cell.length; i++) {
-              for (var j = cell === other ? i + 1 : 0; j < other.length; j++) {
+              var start = cell === other ? i + 1 : 0;
+              if (index) {
+                var a = cell[i], last = start ? a.index : -1;
+                while (index) {
+                  var bin = contactBin(index, a);
+                  var b = nextContact(index, a, bin, nx + ny * width, last, diameterSq);
+                  if (!b) break;
+                  var otherBin = contactBin(index, b);
+                  resolveCollision(a, b, diameter, diameterSq, audio);
+                  last = b.index;
+                  if (!moveContact(index, a, bin) || !moveContact(index, b, otherBin)) {
+                    index = null;
+                    start = other.indexOf(b) + 1;
+                  }
+                }
+                if (index) continue;
+              }
+              for (var j = start; j < other.length; j++) {
                 resolveCollision(cell[i], other[j], diameter, diameterSq, audio);
               }
             }

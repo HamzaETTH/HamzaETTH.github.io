@@ -60,7 +60,7 @@ async function desktop(browser, errors) {
   const page = await context.newPage();
   page.on('pageerror', error => errors.push(error.message));
   await page.goto(url, { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(() => window.particleInstance && window.GravityWellPresets);
+  await page.waitForFunction(async () => window.particleInstance && (window.GravityWellPresets || await window.loadGravityWellPresets?.()));
   await openControls(page);
   const controlsFit = await page.locator('.particle-controls-body').evaluate(node => {
     const rect = node.getBoundingClientRect();
@@ -288,6 +288,8 @@ async function desktop(browser, errors) {
   });
   assert.deepStrictEqual(controlsDisabled, [true, true, true]);
   await page.getByRole('button', { name: 'Reapply Preset', exact: true }).click();
+  // The orbit controller starts on the next physics tick, after the click handler.
+  await page.waitForFunction(() => window.particleInstance._presetOrbitRunning, null, { timeout: 3000 });
   const reapplied = await wellState(page);
   assert.strictEqual(reapplied.active.id, 'cross-cage');
   assert.strictEqual(reapplied.orbitAssist, true);
@@ -351,7 +353,7 @@ async function responsive(browser, errors) {
   const page = await context.newPage();
   page.on('pageerror', error => errors.push(error.message));
   await page.goto(url, { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(() => window.particleInstance && window.GravityWellPresets);
+  await page.waitForFunction(async () => window.particleInstance && (window.GravityWellPresets || await window.loadGravityWellPresets?.()));
   await openControls(page);
   assert.ok(await page.getByRole('button', { name: 'Random Preset', exact: true }).evaluate(node =>
     node.getBoundingClientRect().height >= 44), 'Random Preset must keep a 44px touch target');

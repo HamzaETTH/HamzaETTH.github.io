@@ -151,6 +151,8 @@
 
       this.o = null;
       this.grid = null;
+      this._collisionIndex = null;
+      this._forceGrid = null;
       this.posX = null;
       this.posY = null;
       this.velX = null;

@@ -16,7 +16,7 @@ async function load(context) {
   page.on('pageerror', error => errors.push(String(error)));
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
   await page.goto(url, { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(() => window.particleInstance && window.GravityWellPresets);
+  await page.waitForFunction(async () => window.particleInstance && (window.GravityWellPresets || await window.loadGravityWellPresets?.()));
   return page;
 }
 

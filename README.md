@@ -120,3 +120,16 @@ Run `rtk node scripts/test-site-regressions.js <url>` to check startup, shortcut
 - **Modular architecture** for maintainability
 - **Accessibility** considerations throughout
 - **Real-time interactivity** for engagement
+
+## Production assets and performance
+
+[View the interactive performance report](https://www.hamzae.com/docs/performance-2026-12-24.html) or [read the measurements](docs/performance-2026-12-24.json).
+
+Use `start-site.bat` or `rtk node scripts/dev-server.js` for live editing. The development server loads the original JavaScript and CSS. GitHub Pages serves the minified files committed in `js/dist/` and `css/style.min.css` using versioned URLs in `index.html`.
+
+1. Edit readable sources in `js/` and `css/style.css`. Keep the runtime markers in `index.html`.
+2. Use esbuild 0.28.2. If missing, run `rtk npm install --no-save --no-package-lock esbuild@0.28.2`. Build from a checkout containing only the changes intended for publication.
+3. Run `rtk node scripts/build-assets.js`, then `rtk node scripts/build-assets.js --check`. Commit generated assets and updated HTML together. Use a plain static server to test the production entry point.
+4. Check `scripts/test-lazy-assets.js URL`, `scripts/test-release-equivalence.js BEFORE AFTER` and the existing startup and interaction tests with Playwright and Edge.
+
+Tweakpane 4.0.5 ships unmodified from the npm distribution with its [MIT license](js/vendor/Tweakpane-LICENSE.txt). Controls imports the local library and the preset catalogue on first use. Shift+B imports the benchmark. For browser automation that calls these APIs directly, await `window.loadGravityWellPresets()` or `window.loadParticleBenchmark()` first. The main engine retains the orbit geometry defaults before the catalogue is loaded.

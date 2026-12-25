@@ -4,6 +4,7 @@
 
 const fs = require('fs');
 const http = require('http');
+const { linkAssets } = require('./build-assets');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
@@ -158,7 +159,8 @@ async function serveFile(request, response, pathname) {
   const extension = path.extname(filePath).toLowerCase();
   const contentType = MIME_TYPES[extension] || 'application/octet-stream';
   if (extension === '.html') {
-    const html = injectLiveReload(await fs.promises.readFile(filePath, 'utf8'));
+    const source = await fs.promises.readFile(filePath, 'utf8');
+    const html = injectLiveReload(filePath === path.join(ROOT, 'index.html') ? linkAssets(source) : source);
     if (request.method === 'HEAD') {
       response.writeHead(200, {
         'Cache-Control': 'no-store',

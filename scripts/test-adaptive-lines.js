@@ -35,7 +35,7 @@ async function main() {
     });
     page.on('pageerror', error => browserErrors.push({ type: 'pageerror', text: String(error) }));
     await page.goto(options.url, { waitUntil: 'domcontentloaded', timeout: 30000 });
-    await page.waitForFunction(() => window.particleInstance && window.BenchmarkSystem, null, { timeout: 30000 });
+    await page.waitForFunction(async () => window.particleInstance && (window.BenchmarkSystem || await window.loadParticleBenchmark?.()), null, { timeout: 30000 });
 
     await page.keyboard.press('c');
     await page.waitForFunction(

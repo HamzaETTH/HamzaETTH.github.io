@@ -100,7 +100,7 @@ async function launchEdge(headless, browserErrors) {
 
 async function loadVariant(page, url) {
   await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });
-  await page.waitForFunction(() => window.particleInstance && window.BenchmarkSystem, null, { timeout: 30000 });
+  await page.waitForFunction(async () => window.particleInstance && (window.BenchmarkSystem || await window.loadParticleBenchmark?.()), null, { timeout: 30000 });
   await page.evaluate(async () => {
     if (!window.applyParamsToNetwork) {
       const module = await import('./js/ui/applyParams.js');

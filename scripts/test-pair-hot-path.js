@@ -58,7 +58,7 @@ async function launchEdge(headless) {
 async function loadPage(page, url) {
   await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });
   await page.waitForFunction(
-    () => window.particleInstance && window.BenchmarkSystem && window.particleInstance.glRenderer,
+    async () => window.particleInstance && (window.BenchmarkSystem || await window.loadParticleBenchmark?.()) && window.particleInstance.glRenderer,
     null,
     { timeout: 30000 }
   );

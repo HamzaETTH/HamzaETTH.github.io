@@ -250,7 +250,7 @@ async function main() {
       const page = await context.newPage();
       page.on('pageerror', error => result.browserErrors.push(`${contextSpec.label}: ${error}`));
       await page.goto(url, { waitUntil: 'domcontentloaded' });
-      await page.waitForFunction(() => window.particleInstance && window.GravityWellPresets);
+      await page.waitForFunction(async () => window.particleInstance && (window.GravityWellPresets || await window.loadGravityWellPresets?.()));
       const ids = await page.evaluate(() => window.GravityWellPresets.presets.map(preset => preset.id));
       for (const id of ids) {
         if (id === 'binary' || id === 'dipole') continue;

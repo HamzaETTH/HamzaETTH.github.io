@@ -24,7 +24,7 @@ function parseArgs(argv) {
 }
 
 function isTweakpaneUrl(url) {
-  return url.includes('cdn.jsdelivr.net/npm/tweakpane@4.0.5/');
+  return url.includes('/js/vendor/tweakpane-4.0.5.min.js');
 }
 
 async function main() {
@@ -114,7 +114,9 @@ async function main() {
         const container = document.getElementById('tp-container');
         return window.particleSettingsUi && container && !container.querySelector('.particle-controls-body')?.hidden;
       }, null, { timeout: 30000 });
-      await page.waitForTimeout(260);
+      await page.waitForFunction(() =>
+        Number(getComputedStyle(document.getElementById('tp-container')).opacity) === 1,
+        null, { timeout: 3000 });
       afterFirstOpen = await page.evaluate(() => {
         const container = document.getElementById('tp-container');
         return {
@@ -154,8 +156,8 @@ async function main() {
 
     const expectedHotkeys = ['a', 'b', 'c', 'd', 'delete', 'escape', 'h', 'i', 'l', 'm', 'p', 'r', 's', 'v', 'w', 'z'];
     const expectedClassicScripts = ['Config.js', 'ColorUtils.js', 'PerformanceMonitor.js', 'ParticleRenderer.js',
-      'GravityWellRendererGL.js', 'ParticleRendererGL.js', 'ParticleLifecycle.js', 'GravityWellPresets.js',
-      'ParticleNetwork.js', 'Benchmark.js', 'HotkeyManager.js'].map(file => new URL(`./js/${file}`, options.url).href);
+      'GravityWellRendererGL.js', 'ParticleRendererGL.js', 'ParticleLifecycle.js',
+      'ParticleNetwork.js', 'HotkeyManager.js'].map(file => new URL(`./js/${file}`, options.url).href);
     const localClassicScripts = initial.classicScripts
       .filter(script => new URL(script.src).origin === new URL(options.url).origin)
       .map(script => script.src);
@@ -163,7 +165,8 @@ async function main() {
       particleRuntimeHealthy: initial.particleCount > 0 && initial.rafActive &&
         initial.hasWebGl && !initial.webGlContextLost,
       desktopStartsWithOneThousandParticles: initial.particleCount === 1000,
-      expectedClassicScriptOrder: JSON.stringify(localClassicScripts) === JSON.stringify(expectedClassicScripts)
+      expectedClassicScriptOrder: JSON.stringify(localClassicScripts) === JSON.stringify(expectedClassicScripts) ||
+        (localClassicScripts.length === 1 && new URL(localClassicScripts[0]).pathname.endsWith('/js/dist/core.min.js'))
     };
     if (!options.blockTweakpane) {
       assertions.hotkeysAvailable = JSON.stringify(initial.hotkeys) === JSON.stringify(expectedHotkeys);

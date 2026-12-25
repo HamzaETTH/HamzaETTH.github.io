@@ -253,6 +253,28 @@
     '}'
   ].join('\n');
 
+  // Resolve locations once per linked program, including after context restoration.
+  function locations(gl, program, attribute, names) {
+    var result = { attribute: gl.getAttribLocation(program, attribute) };
+    names.forEach(function(name) {
+      result[name] = gl.getUniformLocation(program, 'u_' + name);
+    });
+    return result;
+  }
+
+  // Clip before rasterization. The lens target can be smaller than the scene.
+  // Round outwards and pad for shader precision and fractional device pixels.
+  function clipWell(gl, target, well, dpr, extent, width, height) {
+    var x = finiteOr(well.x, 0) * dpr, y = height - finiteOr(well.y, 0) * dpr;
+    var reach = Math.max(1, finiteOr(well.radius, 150)) * dpr * extent;
+    var sx = target.width / width, sy = target.height / height;
+    var left = Math.max(0, Math.floor((x - reach) * sx) - 3);
+    var bottom = Math.max(0, Math.floor((y - reach) * sy) - 3);
+    var right = Math.min(target.width, Math.ceil((x + reach) * sx) + 3);
+    var top = Math.min(target.height, Math.ceil((y + reach) * sy) + 3);
+    gl.scissor(left, bottom, Math.max(0, right - left), Math.max(0, top - bottom));
+  }
+
   function GravityWellRendererGL(gl, canvas) {
     this.gl = gl;
     this.canvas = canvas;
@@ -281,6 +303,15 @@
       this.compositeProgram = createProgram(gl, fullscreenVertex, compositeFragment);
       this.discProgram = createProgram(gl, fullscreenVertex, discFragment);
       this.pointProgram = createProgram(gl, pointVertex, pointFragment);
+
+      this.fieldLocations = locations(gl, this.fieldProgram, 'a_position',
+        ['resolution', 'center', 'radius', 'strength', 'direction']);
+      this.compositeLocations = locations(gl, this.compositeProgram, 'a_position',
+        ['scene', 'field']);
+      this.discLocations = locations(gl, this.discProgram, 'a_position',
+        ['resolution', 'time', 'center', 'radius', 'speed', 'type', 'selected', 'inner', 'outer']);
+      this.pointLocations = locations(gl, this.pointProgram, 'a_seed',
+        ['resolution', 'time', 'center', 'radius', 'speed', 'type', 'inner', 'outer']);
 
       this.fullscreenBuffer = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, this.fullscreenBuffer);
@@ -331,6 +362,7 @@
       console.warn('Gravity-well framebuffer setup failed:', error);
       return false;
     } finally {
+      gl.disable(gl.SCISSOR_TEST);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.bindTexture(gl.TEXTURE_2D, null);
     }
@@ -343,9 +375,8 @@
     return true;
   };
 
-  GravityWellRendererGL.prototype._bindFullscreen = function(program) {
+  GravityWellRendererGL.prototype._bindFullscreen = function(location) {
     var gl = this.gl;
-    var location = gl.getAttribLocation(program, 'a_position');
     gl.bindBuffer(gl.ARRAY_BUFFER, this.fullscreenBuffer);
     gl.enableVertexAttribArray(location);
     gl.vertexAttribPointer(location, 2, gl.FLOAT, false, 0, 0);
@@ -357,6 +388,7 @@
     var animationTime = reducedMotion ? 0 : elapsedSeconds;
     this.diagnostics.lastAnimationTime = animationTime;
     this.diagnostics.activeWellCount = wells.length;
+    var dpr = this.canvas.width / Math.max(1, this.canvas.clientWidth || this.canvas.width);
     try {
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.fieldTarget.framebuffer);
       gl.viewport(0, 0, this.fieldTarget.width, this.fieldTarget.height);
@@ -367,76 +399,79 @@
       gl.blendEquation(gl.FUNC_ADD);
       gl.blendFunc(gl.ONE, gl.ONE);
       gl.useProgram(this.fieldProgram);
-      this._bindFullscreen(this.fieldProgram);
-      gl.uniform2f(gl.getUniformLocation(this.fieldProgram, 'u_resolution'), this.width, this.height);
+      this._bindFullscreen(this.fieldLocations.attribute);
+      gl.uniform2f(this.fieldLocations.resolution, this.width, this.height);
+      gl.enable(gl.SCISSOR_TEST);
       for (var i = 0; i < wells.length; i++) {
         var well = wells[i];
-        var fieldDpr = this.canvas.width / Math.max(1, this.canvas.clientWidth || this.canvas.width);
-        gl.uniform2f(gl.getUniformLocation(this.fieldProgram, 'u_center'), finiteOr(well.x, 0) * fieldDpr / this.width, 1 - finiteOr(well.y, 0) * fieldDpr / this.height);
-        gl.uniform1f(gl.getUniformLocation(this.fieldProgram, 'u_radius'), Math.max(1, finiteOr(well.radius, 150)) * fieldDpr);
-        gl.uniform1f(gl.getUniformLocation(this.fieldProgram, 'u_strength'), Math.abs(finiteOr(well.strength, 0)));
-        gl.uniform1f(gl.getUniformLocation(this.fieldProgram, 'u_direction'), well.type === 'white' ? 1 : -1);
+        clipWell(gl, this.fieldTarget, well, dpr, 1.75, this.width, this.height);
+        gl.uniform2f(this.fieldLocations.center, finiteOr(well.x, 0) * dpr / this.width, 1 - finiteOr(well.y, 0) * dpr / this.height);
+        gl.uniform1f(this.fieldLocations.radius, Math.max(1, finiteOr(well.radius, 150)) * dpr);
+        gl.uniform1f(this.fieldLocations.strength, Math.abs(finiteOr(well.strength, 0)));
+        gl.uniform1f(this.fieldLocations.direction, well.type === 'white' ? 1 : -1);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
       }
 
+      gl.disable(gl.SCISSOR_TEST);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(0, 0, this.width, this.height);
       gl.disable(gl.BLEND);
       gl.useProgram(this.compositeProgram);
-      this._bindFullscreen(this.compositeProgram);
+      this._bindFullscreen(this.compositeLocations.attribute);
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, this.sceneTarget.texture);
-      gl.uniform1i(gl.getUniformLocation(this.compositeProgram, 'u_scene'), 0);
+      gl.uniform1i(this.compositeLocations.scene, 0);
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, this.fieldTarget.texture);
-      gl.uniform1i(gl.getUniformLocation(this.compositeProgram, 'u_field'), 1);
+      gl.uniform1i(this.compositeLocations.field, 1);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
 
       gl.enable(gl.BLEND);
       gl.blendEquation(gl.FUNC_ADD);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       gl.useProgram(this.discProgram);
-      this._bindFullscreen(this.discProgram);
-      gl.uniform2f(gl.getUniformLocation(this.discProgram, 'u_resolution'), this.width, this.height);
-      gl.uniform1f(gl.getUniformLocation(this.discProgram, 'u_time'), animationTime);
+      this._bindFullscreen(this.discLocations.attribute);
+      gl.uniform2f(this.discLocations.resolution, this.width, this.height);
+      gl.uniform1f(this.discLocations.time, animationTime);
+      gl.enable(gl.SCISSOR_TEST);
       this.diagnostics.maxVisualSpeed = 0;
       for (var j = 0; j < wells.length; j++) {
         var discWell = wells[j];
-        var dpr = this.canvas.width / Math.max(1, this.canvas.clientWidth || this.canvas.width);
+        clipWell(gl, this.sceneTarget, discWell, dpr, 1.65, this.width, this.height);
         var inner = parseColor(discWell.innerColor, discWell.type === 'white' ? '#dffcff' : '#ff8080');
         var outer = parseColor(discWell.outerColor, discWell.type === 'white' ? '#6b5cff' : '#3633ff');
-        gl.uniform2f(gl.getUniformLocation(this.discProgram, 'u_center'), finiteOr(discWell.x, 0) * dpr, this.height - finiteOr(discWell.y, 0) * dpr);
-        gl.uniform1f(gl.getUniformLocation(this.discProgram, 'u_radius'), Math.max(1, finiteOr(discWell.radius, 150)) * dpr);
+        gl.uniform2f(this.discLocations.center, finiteOr(discWell.x, 0) * dpr, this.height - finiteOr(discWell.y, 0) * dpr);
+        gl.uniform1f(this.discLocations.radius, Math.max(1, finiteOr(discWell.radius, 150)) * dpr);
         var discSpeed = visualSpeedForStrength(discWell.strength);
         this.diagnostics.maxVisualSpeed = Math.max(this.diagnostics.maxVisualSpeed, discSpeed);
-        gl.uniform1f(gl.getUniformLocation(this.discProgram, 'u_speed'), discSpeed);
-        gl.uniform1f(gl.getUniformLocation(this.discProgram, 'u_type'), discWell.type === 'white' ? -1 : 1);
-        gl.uniform1f(gl.getUniformLocation(this.discProgram, 'u_selected'), discWell.selected || discWell.draft ? 1 : 0);
-        gl.uniform3fv(gl.getUniformLocation(this.discProgram, 'u_inner'), inner);
-        gl.uniform3fv(gl.getUniformLocation(this.discProgram, 'u_outer'), outer);
+        gl.uniform1f(this.discLocations.speed, discSpeed);
+        gl.uniform1f(this.discLocations.type, discWell.type === 'white' ? -1 : 1);
+        gl.uniform1f(this.discLocations.selected, discWell.selected || discWell.draft ? 1 : 0);
+        gl.uniform3fv(this.discLocations.inner, inner);
+        gl.uniform3fv(this.discLocations.outer, outer);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
       }
 
+      gl.disable(gl.SCISSOR_TEST);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
       gl.useProgram(this.pointProgram);
       gl.bindBuffer(gl.ARRAY_BUFFER, this.pointBuffer);
-      var seedLocation = gl.getAttribLocation(this.pointProgram, 'a_seed');
+      var seedLocation = this.pointLocations.attribute;
       gl.enableVertexAttribArray(seedLocation);
       gl.vertexAttribPointer(seedLocation, 3, gl.FLOAT, false, 0, 0);
-      gl.uniform2f(gl.getUniformLocation(this.pointProgram, 'u_resolution'), this.width, this.height);
-      gl.uniform1f(gl.getUniformLocation(this.pointProgram, 'u_time'), animationTime);
+      gl.uniform2f(this.pointLocations.resolution, this.width, this.height);
+      gl.uniform1f(this.pointLocations.time, animationTime);
       for (var k = 0; k < wells.length; k++) {
         var pointWell = wells[k];
-        var pointDpr = this.canvas.width / Math.max(1, this.canvas.clientWidth || this.canvas.width);
         var pointInner = parseColor(pointWell.innerColor, pointWell.type === 'white' ? '#dffcff' : '#ff8080');
         var pointOuter = parseColor(pointWell.outerColor, pointWell.type === 'white' ? '#6b5cff' : '#3633ff');
         var pointRadius = Math.max(1, finiteOr(pointWell.radius, 150));
-        gl.uniform2f(gl.getUniformLocation(this.pointProgram, 'u_center'), finiteOr(pointWell.x, 0) * pointDpr, this.height - finiteOr(pointWell.y, 0) * pointDpr);
-        gl.uniform1f(gl.getUniformLocation(this.pointProgram, 'u_radius'), pointRadius * pointDpr);
-        gl.uniform1f(gl.getUniformLocation(this.pointProgram, 'u_speed'), visualSpeedForStrength(pointWell.strength));
-        gl.uniform1f(gl.getUniformLocation(this.pointProgram, 'u_type'), pointWell.type === 'white' ? -1 : 1);
-        gl.uniform3fv(gl.getUniformLocation(this.pointProgram, 'u_inner'), pointInner);
-        gl.uniform3fv(gl.getUniformLocation(this.pointProgram, 'u_outer'), pointOuter);
+        gl.uniform2f(this.pointLocations.center, finiteOr(pointWell.x, 0) * dpr, this.height - finiteOr(pointWell.y, 0) * dpr);
+        gl.uniform1f(this.pointLocations.radius, pointRadius * dpr);
+        gl.uniform1f(this.pointLocations.speed, visualSpeedForStrength(pointWell.strength));
+        gl.uniform1f(this.pointLocations.type, pointWell.type === 'white' ? -1 : 1);
+        gl.uniform3fv(this.pointLocations.inner, pointInner);
+        gl.uniform3fv(this.pointLocations.outer, pointOuter);
         var scale = Math.min(1, (pointRadius * pointRadius) / (240 * 240));
         var basePointCount = Math.min(MAX_ORBIT_POINTS, Math.max(4000, Math.floor(MAX_ORBIT_POINTS * scale)));
         var pointCount = pointWell.type === 'white' ? Math.max(400, Math.floor(basePointCount * 0.05)) : basePointCount;
@@ -462,6 +497,7 @@
   };
 
   GravityWellRendererGL.prototype.destroy = function() {
+    this.fieldLocations = this.compositeLocations = this.discLocations = this.pointLocations = null;
     var gl = this.gl;
     if (!gl) return;
     deleteTarget(gl, this.sceneTarget);

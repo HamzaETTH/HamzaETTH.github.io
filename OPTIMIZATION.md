@@ -34,6 +34,10 @@ This file is the permanent optimization record. Every optimization must be isola
 | 22 | Adaptive neighbor traversal | **COMPLETE** | Three trials per scene against e2aa019 | Keep with fewer adaptive lines in dense scenes |
 | 23 | Line buffer reclamation | **COMPLETE** | Three high-water trials against item 22 | Keep after sustained low use |
 | 24 | Refresh-independent physics | **COMPLETE** | Three controlled clock trials against item 23 | Keep with capped catch-up |
+| 25 | Ordered collision search | **COMPLETE** | Three-trial A/B against 208ca1a | Keep with fallback for small or crowded scenes |
+| 26 | Range-aware particle forces | **COMPLETE** | Three-trial A/B against 208ca1a | Keep after force and collision comparisons |
+| 27 | Restrict gravity-well drawing | **COMPLETE** | Three-trial A/B against 208ca1a | Keep after exact pixel checks |
+| 28 | Local controls, lazy tools and production bundles | **COMPLETE** | Three-trial A/B against 208ca1a | Keep after loading and frame-rate checks |
 
 Progress protocol:
 
@@ -1089,3 +1093,24 @@ The repository's quick 12-run diagnostic passed. Its full benchmark compared the
 All 60 samples retained their requested particle counts, active animation and healthy WebGL. The smoke test restored all 1,000 particles and settings. There were no browser errors. At 1,500 to 3,000 particles, average FPS was nearly flat or slightly lower, with the largest dip in the cycling 3,000 scene (31.99 to 31.53 FPS). Gains were clear at 5,000 and up. Keep the changes for the high-count improvement, lower retained capacity and consistent motion.
 
 The focused simulation checks compare forces and collision responses with visual limits on and off, check manual overrides, and cover wrapping, interpolation, stalled frames and cleanup. The sound test routes real Web Audio through a muted analyser, checks one note for 100 rapid impacts, and verifies that separating particles produce none. Disabling collisions, resetting physics and destroying the scene close the audio context.
+
+## 2026-12-24 · Physics, gravity-well rendering and initial delivery
+
+The [interactive report](https://www.hamzae.com/docs/performance-2026-12-24.html) includes the original checkpoints, seven Git replays, the 60-run FPS matrix and the [measurement data](docs/performance-2026-12-24.json). The baseline was `208ca1a`. This release retained all four changes.
+
+Run `rtk node scripts/benchmark-release.js all results.json BEFORE AFTER` against two local servers. Measurements used headless Edge 159 on Windows, a GeForce RTX 5080, 1280 × 720, DPR 1, and three alternating trials. All timings are medians. The new benchmark isolates work per pass. The FPS harness measures frame delivery under default automatic detail.
+
+| Item | Work at 10,000 dots unless stated | Before | After | Change |
+| --- | --- | ---: | ---: | ---: |
+| 25 | Collision resolution | 21.9 ms | 6.2 ms | −71.7% |
+| 26 | Repulsion at 1 px | 45.5 ms | 2.0 ms | −95.6% |
+| 26 | Attraction at 1 px | 45.4 ms | 1.9 ms | −95.8% |
+| 26 | Repulsion at 50 px | 64.0 ms | 17.9 ms | −72.0% |
+| 27 | 32 wells, readback included | 0.9 ms | 0.5 ms | −44.4% |
+| 28 | Initial JS and CSS files | 18 | 3 | −83.3% |
+| 28 | Estimated initial gzip size | 139,501 B | 81,672 B | −41.5% |
+| 28 | First Controls open | 145.5 ms | 79.4 ms | −45.4% |
+
+**Individual checks.** The first collision-only trial set measured 24.0 → 6.4 ms at 10,000 and 0.5 → 0.5 ms at 1,000. The fine grid preserves the old cell traversal order and rechecks nearby centers after impacts. The smaller force grid measured 44.1 → 1.8 ms for 1 px repulsion in isolation. GL clipping and location caching measured 0.8 → 0.6 ms at 32 wells in isolation. A single well remained at 0.3 ms. The startup comparison measured local file bodies, with identical local gzip settings. First Controls timings include the old public CDN request and vary by network. The final asset-only run followed the CSS alpha and Shift+B guard fixes.
+
+**Verification.** The before/after test matched 54 physics states and impact peaks plus 18 output and lens textures at three pixel ratios. The standard quick and full benchmarks passed. All 60 counts, WebGL contexts and animation loops were healthy, with no browser errors. Average FPS stayed within 0.6% at approximately 32 FPS with forces and collisions off. The static 15k median minimum dropped from 27.93 to 26.04 FPS. The final quick repeat was also healthy. See the report for each profile and count. Retain full-detail fallbacks for small scenes and crowded contact bins.

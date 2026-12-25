@@ -154,6 +154,7 @@ async function main() {
     assert.deepEqual(switching.otherAfterBlack, switching.otherAfterWhite);
     assert.equal(switching.scheduledDelay, 10000);
 
+    await page.evaluate(() => window.loadGravityWellPresets?.().then(() => true));
     const presetUndo = await page.evaluate(() => {
       const pn = window.particleInstance;
       const trackedId = pn._startupGravityWellId;
