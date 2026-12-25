@@ -1234,3 +1234,12 @@ h1 {
 .site-content {
   flex: 1 0 auto;
 }
+
+/* Keep the control rail legible without resizing the particle canvas. */
+@media (min-width: 960px) and (min-height: 780px) {
+  .particle-controls-shell .tp-rotv { --blade-unit-size: 24px; --blade-v-padding: 4px; --blade-h-padding: 8px; font-size: 12px; }
+  .particle-controls-shell .tp-lblv_l { line-height: 1.35; padding-block: 2px; }
+  .particle-controls-shell .tp-txtv_i { font-variant-numeric: tabular-nums; }
+  .mobile-particle-controls .mobile-particle-count-controls { gap: 8px; }
+  .mobile-particle-count-trigger output { min-width: 4ch; font-variant-numeric: tabular-nums; }
+}
