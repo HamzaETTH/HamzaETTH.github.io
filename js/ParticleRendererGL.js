@@ -125,6 +125,10 @@
     this.pointSizeBuffer = gl.createBuffer();
 
     // Dynamic buffers (reserve initial capacity)
+    // Full detail can produce millions of lines on a small screen. Stream
+    // them in draw order with at most 12 MiB of live CPU line storage.
+    this.maxBatchLines = 262144;
+    this._batchStart = 0;
     this.maxLines = 2048;
     this.positions = new Float32Array(this.maxLines * 2 * 2); // 2 vertices * (x,y)
     this.colors = new Float32Array(this.maxLines * 2 * 4); // 2 vertices * (r,g,b,a)
@@ -159,7 +163,11 @@
   };
 
   ParticleRendererGL.prototype.ensureCapacity = function(additionalLines) {
-    var neededVertices = (this.vertexCount + additionalLines * 2);
+    var neededVertices = this.vertexCount - this._batchStart + additionalLines * 2;
+    if (neededVertices > this.maxBatchLines * 2) {
+      this._flushLines();
+      neededVertices = additionalLines * 2;
+    }
     if (neededVertices <= (this.maxLines * 2)) return;
     // grow by 2x until enough
     while (neededVertices > this.maxLines * 2) {
@@ -236,6 +244,7 @@
       this._lowLineFrames = 0;
     }
     this.vertexCount = 0;
+    this._batchStart = 0;
     this.linePalette = null;
     this._gravityCompositionActive = false;
     if (this.gravityWells.length && this.gravityWellRenderer && !this.gravityWellRenderer.failed) {
@@ -264,7 +273,7 @@
   // frame colors. Send only its palette index and full precision opacity.
   ParticleRendererGL.prototype.addPaletteLine = function(a, b, alpha, nearA, nearB) {
     this.ensureCapacity(1);
-    var offset = this.vertexCount * 2;
+    var offset = (this.vertexCount - this._batchStart) * 2;
     var positions = this.positions, colors = this.colors;
     positions[offset] = a.x * this.dpr;
     positions[offset + 1] = a.y * this.dpr;
@@ -280,12 +289,12 @@
   ParticleRendererGL.prototype.addLine = function(x1, y1, color1, x2, y2, color2) {
     if (!this.gl) return;
     this.ensureCapacity(1);
-    var pv = this.vertexCount * 2;
+    var pv = (this.vertexCount - this._batchStart) * 2;
     this.positions[pv] = x1 * this.dpr;
     this.positions[pv + 1] = y1 * this.dpr;
     this.positions[pv + 2] = x2 * this.dpr;
     this.positions[pv + 3] = y2 * this.dpr;
-    var cv = this.vertexCount * 4;
+    var cv = pv * 2;
     this.colors[cv] = color1[0];
     this.colors[cv + 1] = color1[1];
     this.colors[cv + 2] = color1[2];
@@ -318,10 +327,10 @@
     this.pointCount += 1;
   };
 
-  ParticleRendererGL.prototype.endFrame = function() {
-    if (!this.gl) return;
+  ParticleRendererGL.prototype._flushLines = function() {
     var gl = this.gl;
-    if (this.vertexCount > 0 && !this.gravityWellTrails) {
+    var count = this.vertexCount - this._batchStart;
+    if (count > 0 && !this.gravityWellTrails) {
       gl.useProgram(this.programLines);
       gl.uniform2f(this.u_resolution, this.canvas.width, this.canvas.height);
       var components = this.linePalette ? 2 : 4;
@@ -332,15 +341,22 @@
         gl.uniform4fv(this.u_highlight, this.linePalette[2]);
       }
       gl.bindBuffer(gl.ARRAY_BUFFER, this.positionBuffer);
-      gl.bufferData(gl.ARRAY_BUFFER, this.positions.subarray(0, this.vertexCount * 2), gl.DYNAMIC_DRAW);
+      gl.bufferData(gl.ARRAY_BUFFER, this.positions.subarray(0, count * 2), gl.DYNAMIC_DRAW);
       gl.enableVertexAttribArray(this.a_position);
       gl.vertexAttribPointer(this.a_position, 2, gl.FLOAT, false, 0, 0);
       gl.bindBuffer(gl.ARRAY_BUFFER, this.colorBuffer);
-      gl.bufferData(gl.ARRAY_BUFFER, this.colors.subarray(0, this.vertexCount * components), gl.DYNAMIC_DRAW);
+      gl.bufferData(gl.ARRAY_BUFFER, this.colors.subarray(0, count * components), gl.DYNAMIC_DRAW);
       gl.enableVertexAttribArray(this.a_color);
       gl.vertexAttribPointer(this.a_color, components, gl.FLOAT, false, 0, 0);
-      gl.drawArrays(gl.LINES, 0, this.vertexCount);
+      gl.drawArrays(gl.LINES, 0, count);
     }
+    this._batchStart = this.vertexCount;
+  };
+
+  ParticleRendererGL.prototype.endFrame = function() {
+    if (!this.gl) return;
+    var gl = this.gl;
+    this._flushLines();
 
     this.lastFrameLines = this.vertexCount / 2;
     // Short dips (including a single empty frame) must not cause allocation churn.

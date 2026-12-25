@@ -110,6 +110,9 @@ async function capture(browser, url, dpr) {
       g.bindFramebuffer(g.FRAMEBUFFER, fb);
       g.clear(g.COLOR_BUFFER_BIT);
     };
+    // Force partial and multiple batches in both vertex formats. The
+    // original renderer submits a single draw for each reference image.
+    if (renderer.maxBatchLines) renderer.maxBatchLines = 512;
     const frameDigests = [];
     let clock = 0;
     for (const [name, settings] of [
